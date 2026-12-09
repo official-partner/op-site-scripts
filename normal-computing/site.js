@@ -1194,15 +1194,28 @@ function renderMathJax() {
    Blog cards on Research and the homepage, like the Writing page: when a post
    has an External Link, the whole card and its "Read more" open it in a new
    tab; otherwise they open the post. Each card's collection item carries
-   data-external, bound in Webflow to the External Link field. Runs on first
-   load and after every Barba transition.
+   data-external, bound in Webflow to the External Link field. Selected Research
+   cards also carry data-post (the post's slug): their button is bound to the
+   External Link, so without one it opens the post. Runs on first load and
+   after every Barba transition.
    ========================================================================= */
 
 (function () {
   function initExternalCards() {
     document.querySelectorAll('[data-external]').forEach(function (card) {
       var url = (card.getAttribute('data-external') || '').trim();
-      if (!/^https?:\/\//i.test(url)) return;
+      if (!/^https?:\/\//i.test(url)) {
+        // No External Link: a link bound to that field opens the post instead.
+        var slug = (card.getAttribute('data-post') || '').trim();
+        if (!slug) return;
+        card.querySelectorAll('a').forEach(function (a) {
+          var href = a.getAttribute('href');
+          if (href && href !== '#') return;
+          a.setAttribute('href', '/blog/' + slug);
+          a.removeAttribute('target');
+        });
+        return;
+      }
       card.querySelectorAll('a').forEach(function (a) {
         a.setAttribute('href', url);
         a.setAttribute('target', '_blank');

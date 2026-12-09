@@ -1196,13 +1196,28 @@ function renderMathJax() {
    tab; otherwise they open the post. Each card's collection item carries
    data-external, bound in Webflow to the External Link field. Selected Research
    cards also carry data-post (the post's slug): their button is bound to the
-   External Link, so without one it opens the post. Runs on first load and
-   after every Barba transition.
+   External Link, so without one it opens the post. A forthcoming card (its
+   author line, [data-forthcoming], is shown) loses its button and its links.
+   Runs on first load and after every Barba transition.
    ========================================================================= */
 
 (function () {
   function initExternalCards() {
     document.querySelectorAll('[data-external]').forEach(function (card) {
+      // Forthcoming research: Webflow shows the author line only when the
+      // post's Forthcoming switch is on. Then the card has no button and
+      // opens nothing.
+      var author = card.querySelector('[data-forthcoming]');
+      if (author && !author.closest('.w-condition-invisible')) {
+        card.querySelectorAll('.hw-btn-group').forEach(function (el) { el.style.display = 'none'; });
+        card.querySelectorAll('a').forEach(function (a) {
+          a.removeAttribute('href');
+          a.setAttribute('tabindex', '-1');
+          a.setAttribute('aria-hidden', 'true');
+          a.style.pointerEvents = 'none';
+        });
+        return;
+      }
       var url = (card.getAttribute('data-external') || '').trim();
       if (!/^https?:\/\//i.test(url)) {
         // No External Link: a link bound to that field opens the post instead.

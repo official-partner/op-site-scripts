@@ -6,6 +6,7 @@
    1. MAIN       the site's original footer script (Barba, menu, sections)
    2. NIS        Normal Inference Systems page: sphere, Typeform, #pre-order
    3. HARDWARE   Hardware page: model chart, mobile chart scroll, #performance
+   4. CARDS      Research and home blog cards: Read more follows the External Link
 
    Libraries stay in the Webflow footer, before the loader. The MathJax
    config also stays inline in Webflow, before the MathJax tag, so MathJax
@@ -1185,4 +1186,31 @@ function renderMathJax() {
     barba.hooks.beforeLeave(teardown);
     barba.hooks.after(initHardware);
   }
+})();
+
+
+/* =========================================================================
+   4. CARDS
+   Blog cards on Research and the homepage, like the Writing page: when a post
+   has an External Link, the whole card and its "Read more" open it in a new
+   tab; otherwise they open the post. Each card's collection item carries
+   data-external, bound in Webflow to the External Link field. Runs on first
+   load and after every Barba transition.
+   ========================================================================= */
+
+(function () {
+  function initExternalCards() {
+    document.querySelectorAll('[data-external]').forEach(function (card) {
+      var url = (card.getAttribute('data-external') || '').trim();
+      if (!/^https?:\/\//i.test(url)) return;
+      card.querySelectorAll('a').forEach(function (a) {
+        a.setAttribute('href', url);
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener');
+      });
+    });
+  }
+
+  initExternalCards();
+  if (window.barba) barba.hooks.after(initExternalCards);
 })();

@@ -1219,6 +1219,20 @@ function renderMathJax() {
         return;
       }
       var url = (card.getAttribute('data-external') || '').trim();
+      // An External Link to one of the site's own pages (normalcomputing.com)
+      // stays on the site: same tab, relative path, so it also works on staging.
+      var own = url.match(/^https?:\/\/(?:www\.)?normalcomputing\.com(\/[^?#]*)?/i);
+      if (own) {
+        var path = own[1] || '/';
+        card.querySelectorAll('a').forEach(function (a) {
+          var href = a.getAttribute('href');
+          if (href && href !== '#' && href !== url && !/^\/blog\//.test(href)) return;
+          a.setAttribute('href', path);
+          a.removeAttribute('target');
+          a.removeAttribute('rel');
+        });
+        return;
+      }
       if (!/^https?:\/\//i.test(url)) {
         // No External Link: a link bound to that field opens the post instead.
         var slug = (card.getAttribute('data-post') || '').trim();

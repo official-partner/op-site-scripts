@@ -6164,8 +6164,9 @@ function setupMarquee(el, undo) {
      its own colour (or straight back if the roll hadn't landed yet).
      Keyboard focus does the same.
    — Motion: industryFlip recipe (tune panel, "t" on staging). The two
-     sides copy the pill (its colour, radius, padding and text, read from
-     the page); the colour it rolls onto is INDUSTRY_FLIP.color.
+     sides copy the pill (radius, padding and text, read from the page);
+     its own side takes the pill's colour variable, so the light/dark
+     switch recolours it; the colour it rolls onto is INDUSTRY_FLIP.color.
    — Mouse and trackpad only; touch and reduced motion keep the CSS
      hover. Undone on every re-init.
 ───────────────────────────────────────────── */
@@ -6186,9 +6187,8 @@ function initIndustryFlip() {
   const mm = gsap.matchMedia();
   industryTeardown.push(() => mm.revert());
   mm.add('(hover: hover) and (pointer: fine)', () => {
-    // The pills' own colour, read off one the pointer isn't on (that one would answer yellow).
-    const ref = pills.find(p => !p.matches(':hover')) || pills[0];
-    const base = getComputedStyle(ref).backgroundColor;
+    // The pills' own colour, as the CSS variable (not a computed value), so it follows the light/dark switch.
+    const base = 'var(--swatch--dark-faded)';
     const offs = pills.map(p => setupIndustryFlip(p, base)).filter(Boolean);
     return () => offs.reverse().forEach(fn => { try { fn(); } catch (e) {} });
   });

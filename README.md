@@ -9,6 +9,7 @@ Served by Cloudflare Workers (static assets) from this repo, account `samuel-3f4
 | --- | --- | --- |
 | `saint-urbain/` | Saint-Urbain (ID `69a094ccd1d488d0b58d8549`) | sainturbain.webflow.io |
 | `normal-computing/` | Normal Computing (ID `67ae4a75c083dc1cf3edce9c`) | normal-computing-01.webflow.io |
+| `moja/` | Moja (ID `6b1ef6e97bca33fccf78805a`) | lumos-v2-op-cdf4f14dff61381179f997adaa1.webflow.io |
 
 Each folder holds `site.js` (the source we edit) and `site.min.js` (the file sites load).
 

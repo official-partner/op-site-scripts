@@ -28,7 +28,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-13c";
+  var BUILD = "moja 2026-12-13d";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -53,6 +53,7 @@
     open: 450,            // the button fill arriving
     base: 800,            // headings, arrivals
     page: 1.2,            // the starter's page change (seconds, GSAP)
+    cornerHold: 0.5,      // share of the page change before the corners flatten
     easeOut: "cubic-bezier(0.23, 1, 0.32, 1)",
     easeArrive: "cubic-bezier(0.625, 0.05, 0, 1)",
     buttonGrow: 1.05,     // scale of a button under the pointer
@@ -501,9 +502,12 @@
     window.gsap.fromTo(next,
       { clipPath: "inset(0px 0px 0px 0px round " + r + "px " + r + "px 0px 0px)" },
       {
+        // The corners stay full while the page travels and flatten over the
+        // landing (the second half of the starter's slide), ending with it.
         clipPath: "inset(0px 0px 0px 0px round 0px 0px 0px 0px)",
-        duration: M.page,
-        ease: "parallax", // the starter's slide curve, so both end together
+        delay: M.page * M.cornerHold,
+        duration: M.page * (1 - M.cornerHold),
+        ease: "power1.inOut",
         clearProps: "clipPath"
       });
   }

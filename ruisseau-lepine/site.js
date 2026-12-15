@@ -49,8 +49,29 @@ function initLenis() {
 
   if (hasScrollTrigger) lenis.on("scroll", ScrollTrigger.update);
 
-  gsap.ticker.add((time) => lenis.raf(time * 1000));
+  gsap.ticker.add(lenisRaf);
   gsap.ticker.lagSmoothing(0);
+}
+
+function lenisRaf(time) {
+  if (lenis) lenis.raf(time * 1000);
+}
+
+// OP rule: no smooth scroll on a page that shows an iframe (Planpoint on Le village),
+// so the embed scrolls and clicks natively. The Salesforce form's hidden iframe
+// (.lead_iframe) doesn't count. Runs on first load and on every Barba page.
+function syncLenis(container) {
+  const hasIframe = [...(container || document).querySelectorAll("iframe")]
+    .some(f => !f.classList.contains("lead_iframe") && !f.closest(".lead_wrap"));
+  if (hasIframe) {
+    if (lenis) {
+      gsap.ticker.remove(lenisRaf);
+      lenis.destroy();
+      lenis = null;
+    }
+  } else {
+    initLenis();
+  }
 }
 
 // Show Grid
@@ -89,6 +110,7 @@ function initBeforeEnterFunctions(next) {
 
 function initAfterEnterFunctions(data) {
   nextPage = data.next.container;
+  syncLenis(nextPage); // smooth scroll off on pages with an iframe
 
   // Pass next.html so Webflow picks up the correct data-wf-page id
   resetWebflow(data.next.html);

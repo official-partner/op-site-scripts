@@ -80,7 +80,7 @@ $(document).ready(function() {
         before() {
             lenisActive && lenis.stop()
         },
-        enter: t => ($(t.next.container).addClass("fixed"), gsap.to(".page-tr", {
+        enter: t => (barbaHashPrepare(t), $(t.next.container).addClass("fixed"), gsap.to(".page-tr", {
             opacity: 1,
             duration: .8,
             ease: "power2.Out"
@@ -94,10 +94,10 @@ $(document).ready(function() {
             duration: 1.55,
             ease: "power3.inOut"
         }), gsap.fromTo(t.next.container, {
-            y: "60vh",
+            y: barbaHash ? .6 * window.innerHeight - barbaHash.y : "60vh",
             clipPath: "inset(100% 0% 0% 0%)"
         }, {
-            y: "0vh",
+            y: barbaHash ? -barbaHash.y : "0vh",
             clipPath: "inset(0% 0% 0% 0%)",
             duration: 1.4,
             delay: .1,
@@ -106,7 +106,7 @@ $(document).ready(function() {
         after() {
             clearStyles(".page_main"), gsap.set(".tr", {
                 opacity: 0
-            }), $(".page_main").removeClass("fixed"), setTimeout(() => {
+            }), $(".page_main").removeClass("fixed"), barbaHashLand(), setTimeout(() => {
                 lenisActive && lenis.start()
             }, 10)
         },
@@ -123,6 +123,41 @@ $(document).ready(function() {
     }, ]
 });
 let barbaScrollTarget = null;
+
+/* A link to a section of another page (/hardware#pre-order): the page
+   transition brings in that section, not the top of the page. The next
+   page slides in already moved up to the section, then the page is
+   scrolled there with no motion, so nothing jumps. The section sits
+   under the nav by the same 100px as scrollToId. A first visit with a
+   #section in the address lands there too. */
+let barbaHash = null;
+
+function barbaHashPrepare(t) {
+    barbaHash = null;
+    let h = t && t.next && t.next.url && t.next.url.hash;
+    if (!h) return;
+    h = String(h).replace(/^#/, "");
+    let c = t.next.container,
+        el = c && h && c.querySelector("#" + CSS.escape(h));
+    if (!el) return;
+    barbaHash = {
+        y: Math.max(0, Math.round(el.getBoundingClientRect().top - c.getBoundingClientRect().top - 100))
+    };
+}
+
+function barbaHashLand() {
+    if (!barbaHash) return;
+    let y = barbaHash.y;
+    barbaHash = null;
+    window.scrollTo({ top: y, left: 0, behavior: "instant" });
+    ScrollTrigger.refresh();
+}
+
+window.addEventListener("load", () => {
+    let h = window.location.hash.replace(/^#/, ""),
+        el = h && document.getElementById(h);
+    el && window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 100), left: 0, behavior: "instant" });
+});
 
 function scrollToId(t, e = 100) {
     let o = $("#" + t);

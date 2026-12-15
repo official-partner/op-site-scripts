@@ -95,10 +95,10 @@ $(document).ready(function() {
             ease: "power3.inOut"
         }), gsap.fromTo(t.next.container, {
             y: barbaHash ? .6 * window.innerHeight - barbaHash.y : "60vh",
-            clipPath: "inset(100% 0% 0% 0%)"
+            clipPath: barbaHash ? "inset(" + (barbaHash.y + barbaHash.h) + "px 0px 0px 0px)" : "inset(100% 0% 0% 0%)"
         }, {
             y: barbaHash ? -barbaHash.y : "0vh",
-            clipPath: "inset(0% 0% 0% 0%)",
+            clipPath: barbaHash ? "inset(" + barbaHash.y + "px 0px 0px 0px)" : "inset(0% 0% 0% 0%)",
             duration: 1.4,
             delay: .1,
             ease: "expo.out"
@@ -140,8 +140,11 @@ function barbaHashPrepare(t) {
     let c = t.next.container,
         el = c && h && c.querySelector("#" + CSS.escape(h));
     if (!el) return;
+    // y: where the view starts in the page; h: the page's height. The mask
+    // moves over the view exactly as it does over the top of a page.
     barbaHash = {
-        y: Math.max(0, Math.round(el.getBoundingClientRect().top - c.getBoundingClientRect().top - 100))
+        y: Math.max(0, Math.round(el.getBoundingClientRect().top - c.getBoundingClientRect().top - 100)),
+        h: c.offsetHeight
     };
 }
 

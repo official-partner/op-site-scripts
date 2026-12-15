@@ -31,7 +31,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-15e";
+  var BUILD = "moja 2026-12-15f";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -76,8 +76,9 @@
     underline: "0.08em",  // thickness of the text links' hover underline
     jumpDuration: 1.1,    // seconds of the "Tell me when" scroll
     marqueeFriction: 3,   // how fast a flick of the marquee slows down (per second)
-    stackDepth: 0.24,     // how far a section sinks (share of its height) as the next band covers it
-    stackDepthBand: 0.15  // same, for a band sinking under the next band (it sinks less)
+    stackDepth: 0.2,      // how far a section sinks (share of its height) as the next band covers it
+    stackDepthBand: 0     // same, for a band under the next band: it stays, so the yellow shows
+                          // as much above the marquee text as below it (Simon, Dec 15)
   };
 
   var css = [
@@ -98,6 +99,9 @@
     "background:var(--swatch--butter);transform:scale(0);",
     "transition:transform var(--hover-duration) var(--ease-out);}",
     ".is-filling>.button_fill{transform:scale(1);transition-duration:var(--open-duration);}",
+    // Once full, the button's own ground turns butter too, so no red hairline
+    // shows at the rounded edge.
+    ".is-hover-ready.is-full{background-color:var(--swatch--butter);}",
     ".is-hover-ready{transition:transform var(--hover-duration) var(--ease-out),",
     "color var(--hover-duration) var(--ease-out) 60ms;}",
     // The text turns red as the butter passes under it, not before.
@@ -489,11 +493,14 @@
           fillEl.style.transition = "";
         }
         full = false;
-        btn.classList.remove("is-filling", "is-pressed");
+        btn.classList.remove("is-filling", "is-pressed", "is-full");
       }
 
       function onEnd(e) {
-        if (e.target === fillEl && e.propertyName === "transform" && btn.classList.contains("is-filling")) full = true;
+        if (e.target === fillEl && e.propertyName === "transform" && btn.classList.contains("is-filling")) {
+          full = true;
+          btn.classList.add("is-full");
+        }
       }
       function onEnter(e) { if (!isPhone() && !btn.disabled) { var p = local(e); enter(p[0], p[1]); } }
       function onLeave(e) { if (!isPhone()) { var p = local(e); leave(p[0], p[1]); } }
@@ -519,7 +526,7 @@
         btn.removeEventListener("pointerup", onUp);
         btn.removeEventListener("focus", onFocus);
         btn.removeEventListener("blur", onBlur);
-        btn.classList.remove("is-hover-ready", "is-filling", "is-pressed");
+        btn.classList.remove("is-hover-ready", "is-filling", "is-pressed", "is-full");
         if (fillEl.parentNode) fillEl.parentNode.removeChild(fillEl);
       });
     });

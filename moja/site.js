@@ -14,6 +14,7 @@
                  native form: Webflow sends it and shows its own blocks)
    6. FOLLOW US  the top bar's social links dropdown (hover with intent,
                  click, Escape, click outside)
+   7. STACK      bands slide over the section before them ([data-stack])
    5. PAGE       the arriving page's top corners are rounded like the bands
                  and flatten as it lands (on top of the starter's slide)
 
@@ -30,7 +31,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-15a";
+  var BUILD = "moja 2026-12-15b";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -72,7 +73,10 @@
     menuClose: 150,       // ms after the pointer leaves before it closes
     menuStagger: 40,      // ms between the social links arriving
     disabled: 0.35,       // opacity of the submit arrow until the email is valid
-    underline: "0.08em"   // thickness of the text links' hover underline
+    underline: "0.08em",  // thickness of the text links' hover underline
+    jumpDuration: 1.1,    // seconds of the "Tell me when" scroll
+    marqueeFriction: 3,   // how fast a flick of the marquee slows down (per second)
+    stackDepth: 0.3       // how far a section sinks (share of its height) as the next band covers it
   };
 
   var css = [
@@ -133,10 +137,16 @@
     "background-position:0 100%;background-size:100% var(--underline);}",
     "}",
     // The links' stagger (opacity and transform only; the underline has none).
-    [1, 2, 3, 4, 5].map(function (n) {
-      var d = (60 + (n - 1) * M.menuStagger) + "ms";
-      return ".topbar_menu.is-open .topbar_menu-link:nth-child(" + n + "){transition-delay:" + d + "," + d + ",0s;}";
-    }).join(""),
+    // --i is each link's rank, set by the Follow us module.
+    ".topbar_menu.is-open .topbar_menu-link{transition-delay:calc(60ms + var(--i,0) * " + M.menuStagger + "ms),",
+    "calc(60ms + var(--i,0) * " + M.menuStagger + "ms),0s;}",
+    // Chrome's autofill keeps the field's own ground (no pale blue).
+    ".signup_input:-webkit-autofill,.signup_input:-webkit-autofill:hover,.signup_input:-webkit-autofill:focus{",
+    "-webkit-text-fill-color:var(--swatch--red);caret-color:var(--swatch--red);",
+    "transition:background-color 100000s 0s,color 100000s 0s;}",
+    // The marquee can be dragged (and scrolled sideways with a trackpad).
+    ".marquee_wrap{cursor:grab;touch-action:pan-y;-webkit-user-select:none;user-select:none;}",
+    ".marquee_wrap.is-dragging{cursor:grabbing;}",
     "@media (prefers-reduced-motion: reduce){",
     ".button_fill,.is-hover-ready,.signup_submit .signup_arrow,.topbar_menu,.topbar_menu-link,.topbar_chevron{transition-duration:0s!important;transition-delay:0s!important;}",
     ".topbar_menu-link{transform:none;}",
@@ -156,8 +166,9 @@
      1. MARQUEE
      Job: carry the brand's playful side. It runs on its own, follows the
      visitor's scroll (faster, and backwards when they scroll up), and the
-     elephants rock as they pass. Paused off screen and in a hidden tab;
-     still text with reduced motion. Phones: steady speed only.
+     elephants rock as they pass. The visitor can also drag it or swipe it
+     sideways with a trackpad to read faster. Paused off screen and in a
+     hidden tab; still text with reduced motion. Phones: no scroll link.
      ----------------------------------------------------------------------- */
   function marquee(root) {
     var track = $(".marquee_track", root);
@@ -190,6 +201,10 @@
     var scrollV = 0;    // px per second, smoothed
     var raf = 0;
     var visible = true;
+    var userDx = 0;     // px moved by the visitor since the last frame (drag, trackpad)
+    var mom = 0;        // px per second left by a flick, slowing down
+    var dragging = false, lastPX = 0, lastPT = 0, dragV = 0, pointerId = null;
+    var wrap = track.closest(".marquee_wrap") || track.parentElement;
 
     function measure() {
       var width = group.getBoundingClientRect().width;
@@ -224,7 +239,16 @@
       rate += (target - rate) * M.marqueeEase;
 
       var speed = M.marqueeSpeed * Math.max(window.innerWidth, 390) / 1440;
-      x -= speed * rate * dt;
+      // The visitor's hand comes first: a drag holds the band, a flick or a
+      // trackpad swipe carries it, then it slows down into its own pace.
+      x += userDx;
+      userDx = 0;
+      if (!dragging) {
+        x += mom * dt;
+        mom *= Math.exp(-M.marqueeFriction * dt);
+        if (Math.abs(mom) < 4) mom = 0;
+        x -= speed * rate * dt;
+      }
       if (distance) {
         while (x <= -distance) x += distance;
         while (x > 0) x -= distance;
@@ -276,9 +300,44 @@
       timer = setTimeout(measure, 150);
     }
 
+    function onWheel(e) {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; // vertical: let the page scroll
+      e.preventDefault(); // no browser back-swipe
+      userDx -= e.deltaX * (e.deltaMode === 1 ? 16 : 1);
+      schedule();
+    }
+    function onDown(e) {
+      if (e.button !== 0) return;
+      dragging = true; pointerId = e.pointerId;
+      lastPX = e.clientX; lastPT = e.timeStamp; dragV = 0; mom = 0;
+      wrap.classList.add("is-dragging");
+      try { wrap.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      schedule();
+    }
+    function onMove(e) {
+      if (!dragging || e.pointerId !== pointerId) return;
+      var dx = e.clientX - lastPX, dtm = Math.max(e.timeStamp - lastPT, 1);
+      userDx += dx;
+      dragV = dragV * 0.6 + (dx / dtm * 1000) * 0.4;
+      lastPX = e.clientX; lastPT = e.timeStamp;
+      schedule();
+    }
+    function onUp(e) {
+      if (!dragging || (e && e.pointerId !== pointerId)) return;
+      dragging = false; pointerId = null;
+      mom = Math.max(-4000, Math.min(4000, dragV));
+      wrap.classList.remove("is-dragging");
+      schedule();
+    }
+
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", sync);
     if (reduceMotion.addEventListener) reduceMotion.addEventListener("change", sync);
+    wrap.addEventListener("wheel", onWheel, { passive: false });
+    wrap.addEventListener("pointerdown", onDown);
+    wrap.addEventListener("pointermove", onMove);
+    wrap.addEventListener("pointerup", onUp);
+    wrap.addEventListener("pointercancel", onUp);
 
     // Wait for the fonts so the group width is final.
     (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())
@@ -307,6 +366,12 @@
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", sync);
       if (reduceMotion.removeEventListener) reduceMotion.removeEventListener("change", sync);
+      wrap.removeEventListener("wheel", onWheel);
+      wrap.removeEventListener("pointerdown", onDown);
+      wrap.removeEventListener("pointermove", onMove);
+      wrap.removeEventListener("pointerup", onUp);
+      wrap.removeEventListener("pointercancel", onUp);
+      wrap.classList.remove("is-dragging");
       copies.forEach(function (c) { if (c.parentNode) c.parentNode.removeChild(c); });
       track.style.transform = "";
       delete track.__hop;
@@ -328,21 +393,41 @@
       if (input && input.offsetParent) input.focus({ preventScroll: true });
     }
 
+    // An even ease in and out: the page starts moving at once, without the
+    // jolt of a fast start, and settles gently on the form.
+    function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+    var raf = 0;
+
     function onClick(e) {
+      // Stop Webflow's own anchor scroll too: two scrolls at once were the lag.
       e.preventDefault();
-      var l = getLenis();
+      e.stopPropagation();
       var instant = reduceMotion.matches;
+      var duration = instant ? 0 : M.jumpDuration;
+      var l = getLenis();
       if (l && typeof l.scrollTo === "function") {
-        l.scrollTo(target, { immediate: instant, duration: 1.2, onComplete: focusField });
+        l.scrollTo(target, { immediate: instant, duration: duration, easing: ease, lock: true, force: true });
       } else {
-        target.scrollIntoView({ behavior: instant ? "auto" : "smooth", block: "start" });
-        setTimeout(focusField, instant ? 0 : 700);
+        // Safari (no Lenis): the same curve by hand.
+        cancelAnimationFrame(raf);
+        var from = window.scrollY;
+        var to = Math.min(target.getBoundingClientRect().top + from,
+          document.documentElement.scrollHeight - window.innerHeight);
+        var t0 = performance.now();
+        (function step(now) {
+          var p = duration ? Math.min((now - t0) / (duration * 1000), 1) : 1;
+          window.scrollTo(0, from + (to - from) * ease(p));
+          if (p < 1) raf = requestAnimationFrame(step);
+        })(t0);
       }
+      setTimeout(focusField, duration * 1000 + 50);
     }
 
-    links.forEach(function (a) { a.addEventListener("click", onClick); });
+    // Capture phase, so this runs before any other click handler.
+    links.forEach(function (a) { a.addEventListener("click", onClick, true); });
     return function () {
-      links.forEach(function (a) { a.removeEventListener("click", onClick); });
+      cancelAnimationFrame(raf);
+      links.forEach(function (a) { a.removeEventListener("click", onClick, true); });
     };
   }
 
@@ -452,6 +537,7 @@
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
   function signup(root) {
+    var afterPageChange = root !== document;
     var input = $(".signup_form .signup_input", root);
     var done = $(".signup_done", root);
     var submit = $(".signup_form .signup_submit", root);
@@ -503,6 +589,21 @@
       mo.observe(done, { attributes: true, attributeFilter: ["style", "class"] });
     }
 
+    // After a page change, Webflow re-initialises the form but does not add
+    // its spam check (Cloudflare Turnstile) again, so sending failed. Add it
+    // here, with the site key Webflow put on the form.
+    var tsTimer = 0, tsWidget = null;
+    if (afterPageChange && form && form.getAttribute("data-turnstile-sitekey")) {
+      tsTimer = setTimeout(function () {
+        if (!window.turnstile || form.querySelector('[name="cf-turnstile-response"]')) return;
+        var holder = document.createElement("div");
+        holder.setAttribute("data-moja-turnstile", "");
+        form.appendChild(holder);
+        try { tsWidget = window.turnstile.render(holder, { sitekey: form.getAttribute("data-turnstile-sitekey") }); }
+        catch (err) { console.warn("[moja] turnstile", err); }
+      }, 600);
+    }
+
     input.addEventListener("input", syncSubmit);
     input.addEventListener("change", syncSubmit);
     if (form) form.addEventListener("submit", onSubmit);
@@ -511,6 +612,8 @@
       input.removeEventListener("change", syncSubmit);
       if (form) form.removeEventListener("submit", onSubmit);
       if (mo) mo.disconnect();
+      clearTimeout(tsTimer);
+      if (tsWidget && window.turnstile) { try { window.turnstile.remove(tsWidget); } catch (err) { /* gone */ } }
       submit.disabled = false;
     };
   }
@@ -529,6 +632,7 @@
     var menu = wrap && $("[data-follow-menu]", wrap);
     if (!trigger || !menu) return null;
     var openTimer = 0, closeTimer = 0;
+    $$(".topbar_menu-link", menu).forEach(function (a, i) { a.style.setProperty("--i", i); });
 
     function set(open) {
       clearTimeout(openTimer); clearTimeout(closeTimer);
@@ -568,6 +672,37 @@
       wrap.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("click", onDocClick);
+    };
+  }
+
+  /* -----------------------------------------------------------------------
+     7. STACKED SECTIONS
+     Job: make the bands arrive one over the other. Each [data-stack] band
+     slides over the section before it, which sinks a little slower than
+     the scroll (a share of its height, M.stackDepth). Reusable on any band:
+     add the data-stack attribute in Webflow. Off on phones and with
+     reduced motion.
+     ----------------------------------------------------------------------- */
+  function stack(root) {
+    var gsap = window.gsap, ST = window.ScrollTrigger;
+    if (!gsap || !ST || reduceMotion.matches || isPhone()) return null;
+    var tweens = [];
+    $$("[data-stack]", root).forEach(function (band) {
+      var under = band.previousElementSibling ||
+        (band.parentElement && band.parentElement.previousElementSibling);
+      if (!under) return;
+      tweens.push(gsap.fromTo(under, { y: 0 }, {
+        y: function () { return under.offsetHeight * M.stackDepth; },
+        ease: "none",
+        scrollTrigger: { trigger: band, start: "top bottom", end: "top top", scrub: true, invalidateOnRefresh: true }
+      }));
+    });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { ST.refresh(); });
+    return function () {
+      tweens.forEach(function (tw) {
+        if (tw.scrollTrigger) tw.scrollTrigger.kill();
+        tw.kill();
+      });
     };
   }
 
@@ -612,7 +747,7 @@
      ----------------------------------------------------------------------- */
   function init(root) {
     destroy();
-    [marquee, jump, buttons, signup, follow].forEach(function (mod) {
+    [marquee, jump, buttons, signup, follow, stack].forEach(function (mod) {
       try {
         var off = mod(root || document);
         if (off) cleanups.push(off);
@@ -635,7 +770,9 @@
     init(document);
 
     if (window.barba && barba.hooks) {
-      barba.hooks.beforeLeave(destroy);
+      // No teardown before the leave: the old page keeps moving while it
+      // slides away (stopping it reset the marquee in view). init() tears
+      // the old page down once the new one is in.
       barba.hooks.beforeEnter(onBeforeEnter);
       barba.hooks.after(function (data) {
         init((data && data.next && data.next.container) || document);

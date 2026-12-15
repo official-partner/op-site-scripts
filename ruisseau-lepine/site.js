@@ -896,7 +896,7 @@ function initBulletsToList() {
       item.className = "list-item u-grid-2";
 
       const l = document.createElement("div");
-      l.className = "list-item-txt-left u-text-style-main";
+      l.className = "list-item-txt-left u-text-style-main u-font-secondary";
       l.textContent = left;
 
       const r = document.createElement("div");

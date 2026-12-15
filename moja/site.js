@@ -31,7 +31,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-15c";
+  var BUILD = "moja 2026-12-15d";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -76,7 +76,8 @@
     underline: "0.08em",  // thickness of the text links' hover underline
     jumpDuration: 1.1,    // seconds of the "Tell me when" scroll
     marqueeFriction: 3,   // how fast a flick of the marquee slows down (per second)
-    stackDepth: 0.24      // how far a section sinks (share of its height) as the next band covers it
+    stackDepth: 0.24,     // how far a section sinks (share of its height) as the next band covers it
+    stackDepthBand: 0.15  // same, for a band sinking under the next band (it sinks less)
   };
 
   var css = [
@@ -679,9 +680,12 @@
      7. STACKED SECTIONS
      Job: make the bands arrive one over the other. Each [data-stack] band
      slides over the section before it, which sinks a little slower than
-     the scroll (a share of its height, M.stackDepth). Reusable on any band:
-     add the data-stack attribute in Webflow. Off on phones and with
-     reduced motion.
+     the scroll (a share of its height, M.stackDepth, or M.stackDepthBand
+     when it is itself a band). The sinking ends when the band reaches the
+     top, or at the bottom of the page if the page is too short for that, so
+     at the end of the home page the hero's logo and button are both behind
+     the bands and only the title shows. Reusable on any band: add the
+     data-stack attribute in Webflow. Off on phones and with reduced motion.
      ----------------------------------------------------------------------- */
   function stack(root) {
     var gsap = window.gsap, ST = window.ScrollTrigger;
@@ -691,10 +695,11 @@
       var under = band.previousElementSibling ||
         (band.parentElement && band.parentElement.previousElementSibling);
       if (!under) return;
+      var depth = under.hasAttribute("data-stack") ? M.stackDepthBand : M.stackDepth;
       tweens.push(gsap.fromTo(under, { y: 0 }, {
-        y: function () { return under.offsetHeight * M.stackDepth; },
+        y: function () { return under.offsetHeight * depth; },
         ease: "none",
-        scrollTrigger: { trigger: band, start: "top bottom", end: "top top", scrub: true, invalidateOnRefresh: true }
+        scrollTrigger: { trigger: band, start: "top bottom", end: "clamp(top top)", scrub: true, invalidateOnRefresh: true }
       }));
     });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { ST.refresh(); });

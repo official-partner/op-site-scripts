@@ -31,7 +31,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-15f";
+  var BUILD = "moja 2026-12-15g";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -77,8 +77,8 @@
     jumpDuration: 1.1,    // seconds of the "Tell me when" scroll
     marqueeFriction: 3,   // how fast a flick of the marquee slows down (per second)
     stackDepth: 0.2,      // how far a section sinks (share of its height) as the next band covers it
-    stackDepthBand: 0     // same, for a band under the next band: it stays, so the yellow shows
-                          // as much above the marquee text as below it (Simon, Dec 15)
+    stackDepthBand: 0.15  // same, for a band under the next band; it lands back in its place at the
+                          // end, so the yellow shows as much above its text as below (Simon, Sam, Dec 15)
   };
 
   var css = [
@@ -736,7 +736,16 @@
         var start = top - vh;                  // band's top reaches the bottom of the screen
         var end = Math.min(top, maxScroll);    // band's top reaches the top, or the page ends
         var p = end > start ? Math.min(1, Math.max(0, (y - start) / (end - start))) : 1;
-        gsap.set(it.under, { y: it.under.offsetHeight * it.depth * p });
+        var h = it.under.offsetHeight;
+        if (it.under.hasAttribute("data-stack")) {
+          // A band under a band: it rises a little ahead as it enters, then
+          // sinks back under the next band and ends exactly in its place.
+          var enterStart = docTop(it.under) - vh;
+          var e = Math.min(1, Math.max(0, (y - enterStart) / (h || 1)));
+          gsap.set(it.under, { y: -h * it.depth * (1 - p) * e });
+        } else {
+          gsap.set(it.under, { y: h * it.depth * p });
+        }
       });
     }
     function queue() {

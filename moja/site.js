@@ -31,7 +31,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-15b";
+  var BUILD = "moja 2026-12-15c";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -76,7 +76,7 @@
     underline: "0.08em",  // thickness of the text links' hover underline
     jumpDuration: 1.1,    // seconds of the "Tell me when" scroll
     marqueeFriction: 3,   // how fast a flick of the marquee slows down (per second)
-    stackDepth: 0.3       // how far a section sinks (share of its height) as the next band covers it
+    stackDepth: 0.24      // how far a section sinks (share of its height) as the next band covers it
   };
 
   var css = [

@@ -31,7 +31,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-15d";
+  var BUILD = "moja 2026-12-15e";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -687,27 +687,62 @@
      the bands and only the title shows. Reusable on any band: add the
      data-stack attribute in Webflow. Off on phones and with reduced motion.
      ----------------------------------------------------------------------- */
+  // True from the click on a link until the new page has arrived: the
+  // stacked sections hold still while the old page leaves.
+  var pageChanging = false;
+
+  function docTop(el) {
+    // Position in the page without transforms, so a section that sinks does
+    // not move the measure of the band that covers it.
+    var top = 0;
+    while (el) { top += el.offsetTop; el = el.offsetParent; }
+    return top;
+  }
+
   function stack(root) {
-    var gsap = window.gsap, ST = window.ScrollTrigger;
-    if (!gsap || !ST || reduceMotion.matches || isPhone()) return null;
-    var tweens = [];
+    var gsap = window.gsap;
+    if (!gsap || reduceMotion.matches || isPhone()) return null;
+    // Driven by the scroll here, not by ScrollTrigger: the starter kills every
+    // ScrollTrigger as a page change begins, which snapped the hero back up
+    // while the old page was leaving.
+    var items = [];
     $$("[data-stack]", root).forEach(function (band) {
       var under = band.previousElementSibling ||
         (band.parentElement && band.parentElement.previousElementSibling);
       if (!under) return;
-      var depth = under.hasAttribute("data-stack") ? M.stackDepthBand : M.stackDepth;
-      tweens.push(gsap.fromTo(under, { y: 0 }, {
-        y: function () { return under.offsetHeight * depth; },
-        ease: "none",
-        scrollTrigger: { trigger: band, start: "top bottom", end: "clamp(top top)", scrub: true, invalidateOnRefresh: true }
-      }));
-    });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { ST.refresh(); });
-    return function () {
-      tweens.forEach(function (tw) {
-        if (tw.scrollTrigger) tw.scrollTrigger.kill();
-        tw.kill();
+      items.push({
+        band: band,
+        under: under,
+        depth: under.hasAttribute("data-stack") ? M.stackDepthBand : M.stackDepth
       });
+    });
+    if (!items.length) return null;
+    var queued = false;
+    function update() {
+      queued = false;
+      if (pageChanging) return;
+      var vh = window.innerHeight;
+      var maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
+      var y = window.scrollY;
+      items.forEach(function (it) {
+        var top = docTop(it.band);
+        var start = top - vh;                  // band's top reaches the bottom of the screen
+        var end = Math.min(top, maxScroll);    // band's top reaches the top, or the page ends
+        var p = end > start ? Math.min(1, Math.max(0, (y - start) / (end - start))) : 1;
+        gsap.set(it.under, { y: it.under.offsetHeight * it.depth * p });
+      });
+    }
+    function queue() {
+      if (!queued) { queued = true; requestAnimationFrame(update); }
+    }
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(queue);
+    update();
+    return function () {
+      window.removeEventListener("scroll", queue);
+      window.removeEventListener("resize", queue);
+      // The sections keep their place: the old page leaves as it was.
     };
   }
 
@@ -778,8 +813,10 @@
       // No teardown before the leave: the old page keeps moving while it
       // slides away (stopping it reset the marquee in view). init() tears
       // the old page down once the new one is in.
+      barba.hooks.before(function () { pageChanging = true; });
       barba.hooks.beforeEnter(onBeforeEnter);
       barba.hooks.after(function (data) {
+        pageChanging = false;
         init((data && data.next && data.next.container) || document);
       });
     }

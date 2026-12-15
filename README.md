@@ -77,13 +77,13 @@ node --check <site>/site.min.js
 
 Must be the last script, after Barba, Lenis and Finsweet. Loads the staging file on
 `*.webflow.io` and in the OP review app (which shows the webflow.io site from
-`sites.officialpartner.work`), and the production file everywhere else. Replace `<site>` with
+`sites.officialpartner.work`, now also `sites.officialpartner.app`), and the production file everywhere else. Replace `<site>` with
 the folder name.
 
 ```html
 <script>
 (function () {
-  var stg = /\.webflow\.io$/.test(location.hostname) || location.hostname === 'sites.officialpartner.work';
+  var stg = /\.webflow\.io$/.test(location.hostname) || /^sites\.officialpartner\.(work|app)$/.test(location.hostname);
   var s = document.createElement('script');
   s.src = 'https://' + (stg ? 'staging-' : '') + 'op-site-scripts.samuel-3f4.workers.dev/<site>/site.min.js';
   s.async = false;

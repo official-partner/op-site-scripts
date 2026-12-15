@@ -9,9 +9,11 @@
    2. JUMP       "Tell me when" scrolls to the sign-up and focuses the field
    3. BUTTONS    pointer fill (a butter circle grows from where the pointer
                  enters and leaves where it exits), slight grow, press
-   4. SIGNUP     designed error on an invalid email; success arrives with
-                 a rise and the elephants hop (the form is Webflow's native
-                 form: Webflow sends it and shows its own blocks)
+   4. SIGNUP     submit disabled until the email is valid; success arrives
+                 with a rise and the elephants hop (the form is Webflow's
+                 native form: Webflow sends it and shows its own blocks)
+   6. FOLLOW US  the top bar's social links dropdown (hover with intent,
+                 click, Escape, click outside)
    5. PAGE       the arriving page's top corners are rounded like the bands
                  and flatten as it lands (on top of the starter's slide)
 
@@ -28,7 +30,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-13d";
+  var BUILD = "moja 2026-12-15a";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -65,7 +67,12 @@
     marqueeEase: 0.08,    // how fast the speed follows the scroll (0..1)
     elephantRock: 6,      // degrees of rocking at rest
     elephantRockMax: 14,  // degrees of rocking at top speed
-    hop: 0.35             // elephant hop height, in their own height
+    hop: 0.35,            // elephant hop height, in their own height
+    menuIntent: 120,      // ms the pointer rests on Follow us before it opens
+    menuClose: 150,       // ms after the pointer leaves before it closes
+    menuStagger: 40,      // ms between the social links arriving
+    disabled: 0.35,       // opacity of the submit arrow until the email is valid
+    underline: "0.08em"   // thickness of the text links' hover underline
   };
 
   var css = [
@@ -79,6 +86,7 @@
     "--button-grow:" + M.buttonGrow + ";",
     "--button-press:" + M.buttonPress + ";",
     "--arrow-nudge:" + M.arrowNudge + ";",
+    "--underline:" + M.underline + ";",
     "}",
     // The fill sits behind the label, inside the button (z-index 0 there).
     ".button_fill{position:absolute;z-index:-1;border-radius:50%;pointer-events:none;",
@@ -97,8 +105,41 @@
     ".signup_submit.is-filling .signup_arrow{transform:translateX(var(--arrow-nudge));",
     "transition-duration:var(--open-duration);}",
     ".marquee_track{will-change:transform;}",
+    // Submit arrow disabled until the email is valid (Figma 04).
+    ".signup_submit{transition:opacity var(--hover-duration) var(--ease-out);}",
+    ".signup_submit:disabled{opacity:" + M.disabled + ";cursor:default;}",
+    // Follow us: the panel unrolls from under the bar, links follow.
+    ".topbar_chevron{transition:transform var(--hover-duration) var(--ease-out);}",
+    "[aria-expanded=true]>.topbar_chevron{transform:rotate(180deg);}",
+    ".topbar_menu{clip-path:inset(0 0 100% 0);transition:clip-path var(--hover-duration) var(--ease-out),",
+    "opacity var(--hover-duration) var(--ease-out),visibility 0s linear var(--hover-duration);}",
+    ".topbar_menu.is-open{clip-path:inset(0 0 -1px 0);transition:clip-path var(--open-duration) var(--ease-out),",
+    "opacity 0s,visibility 0s;}",
+    ".topbar_menu-link{opacity:0;transform:translateY(-40%);",
+    "transition:opacity var(--faster-duration) var(--ease-out),transform var(--faster-duration) var(--ease-out);}",
+    ".topbar_menu.is-open .topbar_menu-link{opacity:1;transform:none;",
+    "transition-duration:var(--open-duration);}",
+    // Text links: the underline draws in from the left and leaves to the right.
+    "@media (hover:hover) and (pointer:fine){",
+    ".topbar_link,.topbar_menu-link,.site-footer_link,.site-footer_social-link,.page-head_link{",
+    "background:linear-gradient(currentColor,currentColor) no-repeat 100% 100%/0 var(--underline);",
+    "transition:background-size var(--hover-duration) var(--ease-out);}",
+    ".topbar_menu .topbar_menu-link{transition:opacity var(--faster-duration) var(--ease-out),",
+    "transform var(--faster-duration) var(--ease-out),background-size var(--hover-duration) var(--ease-out);}",
+    ".topbar_menu.is-open .topbar_menu-link{transition:opacity var(--open-duration) var(--ease-out),",
+    "transform var(--open-duration) var(--ease-out),background-size var(--hover-duration) var(--ease-out);}",
+    ".topbar_link:hover,.topbar_menu-link:hover,.site-footer_link:hover,.site-footer_social-link:hover,.page-head_link:hover,",
+    ".topbar_link:focus-visible,.topbar_menu-link:focus-visible,.site-footer_link:focus-visible,.site-footer_social-link:focus-visible,.page-head_link:focus-visible{",
+    "background-position:0 100%;background-size:100% var(--underline);}",
+    "}",
+    // The links' stagger (opacity and transform only; the underline has none).
+    [1, 2, 3, 4, 5].map(function (n) {
+      var d = (60 + (n - 1) * M.menuStagger) + "ms";
+      return ".topbar_menu.is-open .topbar_menu-link:nth-child(" + n + "){transition-delay:" + d + "," + d + ",0s;}";
+    }).join(""),
     "@media (prefers-reduced-motion: reduce){",
-    ".button_fill,.is-hover-ready,.signup_submit .signup_arrow{transition-duration:0s!important;}",
+    ".button_fill,.is-hover-ready,.signup_submit .signup_arrow,.topbar_menu,.topbar_menu-link,.topbar_chevron{transition-duration:0s!important;transition-delay:0s!important;}",
+    ".topbar_menu-link{transform:none;}",
     ".is-hover-ready.is-filling,.is-hover-ready.is-pressed{transform:none;}",
     "}"
   ].join("");
@@ -368,9 +409,9 @@
       function onEnd(e) {
         if (e.target === fillEl && e.propertyName === "transform" && btn.classList.contains("is-filling")) full = true;
       }
-      function onEnter(e) { if (!isPhone()) { var p = local(e); enter(p[0], p[1]); } }
+      function onEnter(e) { if (!isPhone() && !btn.disabled) { var p = local(e); enter(p[0], p[1]); } }
       function onLeave(e) { if (!isPhone()) { var p = local(e); leave(p[0], p[1]); } }
-      function onDown() { if (!isPhone()) btn.classList.add("is-pressed"); }
+      function onDown() { if (!isPhone() && !btn.disabled) btn.classList.add("is-pressed"); }
       function onUp() { btn.classList.remove("is-pressed"); }
       function onFocus() {
         if (btn.matches(":focus-visible")) enter(btn.offsetWidth / 2, btn.offsetHeight / 2);
@@ -402,37 +443,31 @@
 
   /* -----------------------------------------------------------------------
      4. SIGN-UP
-     Job: show what changed. An invalid email gets the designed error
-     instead of the browser's bubble. When Webflow shows the success block,
-     its line rises into the field and the elephants hop once.
+     Job: show what changed. As in the Figma, the submit arrow stays
+     disabled (faded) until the email is valid, with no error message.
+     When Webflow shows the success block, its line rises into the field
+     and the elephants hop once. A Mailchimp error shows Webflow's failure
+     block (generic message).
      ----------------------------------------------------------------------- */
+  var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
   function signup(root) {
     var input = $(".signup_form .signup_input", root);
-    var field = input && input.closest(".signup_field");
-    var error = $("[data-signup-error]", root);
     var done = $(".signup_done", root);
     var submit = $(".signup_form .signup_submit", root);
-    if (!input || !field) return null;
+    if (!input || !submit) return null;
 
-    function show(e) {
-      e.preventDefault(); // no browser bubble
-      field.classList.add("is-error");
-      input.setAttribute("aria-invalid", "true");
-      if (error) error.classList.remove("is-hidden");
-      input.focus();
+    function syncSubmit() {
+      var ok = EMAIL.test(input.value.trim());
+      submit.disabled = !ok;
+      if (!ok) submit.classList.remove("is-filling", "is-pressed");
     }
-
-    function hide() {
-      if (!field.classList.contains("is-error") || !input.checkValidity()) return;
-      field.classList.remove("is-error");
-      input.removeAttribute("aria-invalid");
-      if (error) error.classList.add("is-hidden");
-    }
+    syncSubmit();
 
     // The arrow leaves to the right and comes back from the left on send.
     function onSubmit() {
       var arrow = submit && $(".signup_arrow", submit);
-      if (!arrow || !arrow.animate || reduceMotion.matches || !input.checkValidity()) return;
+      if (!arrow || !arrow.animate || reduceMotion.matches || !EMAIL.test(input.value.trim())) return;
       arrow.animate([
         { transform: "translateX(" + M.arrowNudge + ")" },
         { transform: "translateX(160%)", offset: 0.45 },
@@ -468,14 +503,71 @@
       mo.observe(done, { attributes: true, attributeFilter: ["style", "class"] });
     }
 
-    input.addEventListener("invalid", show);
-    input.addEventListener("input", hide);
+    input.addEventListener("input", syncSubmit);
+    input.addEventListener("change", syncSubmit);
     if (form) form.addEventListener("submit", onSubmit);
     return function () {
-      input.removeEventListener("invalid", show);
-      input.removeEventListener("input", hide);
+      input.removeEventListener("input", syncSubmit);
+      input.removeEventListener("change", syncSubmit);
       if (form) form.removeEventListener("submit", onSubmit);
       if (mo) mo.disconnect();
+      submit.disabled = false;
+    };
+  }
+
+  /* -----------------------------------------------------------------------
+     6. FOLLOW US
+     Job: open the social links from the top bar (Figma: hover or click,
+     links in a new tab). Opens about 120 ms after the pointer settles on
+     it, closes about 150 ms after it leaves; a click toggles it; Escape,
+     a click outside or focus leaving it closes it. The panel unrolls from
+     under the bar, its links arrive in a short stagger.
+     ----------------------------------------------------------------------- */
+  function follow(root) {
+    var wrap = $("[data-follow]", root) || $("[data-follow]");
+    var trigger = wrap && $("[data-follow-trigger]", wrap);
+    var menu = wrap && $("[data-follow-menu]", wrap);
+    if (!trigger || !menu) return null;
+    var openTimer = 0, closeTimer = 0;
+
+    function set(open) {
+      clearTimeout(openTimer); clearTimeout(closeTimer);
+      menu.classList.toggle("is-open", open);
+      trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    function isOpen() { return menu.classList.contains("is-open"); }
+
+    function onClick(e) { e.preventDefault(); set(!isOpen()); }
+    function onEnter() {
+      if (isPhone()) return;
+      clearTimeout(closeTimer);
+      if (!isOpen()) openTimer = setTimeout(function () { set(true); }, M.menuIntent);
+    }
+    function onLeave() {
+      if (isPhone()) return;
+      clearTimeout(openTimer);
+      if (isOpen()) closeTimer = setTimeout(function () { set(false); }, M.menuClose);
+    }
+    function onKey(e) {
+      if (e.key === "Escape" && isOpen()) { set(false); trigger.focus(); }
+    }
+    function onDocClick(e) { if (isOpen() && !wrap.contains(e.target)) set(false); }
+    function onFocusOut(e) { if (isOpen() && e.relatedTarget && !wrap.contains(e.relatedTarget)) set(false); }
+
+    trigger.addEventListener("click", onClick);
+    wrap.addEventListener("pointerenter", onEnter);
+    wrap.addEventListener("pointerleave", onLeave);
+    wrap.addEventListener("focusout", onFocusOut);
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("click", onDocClick);
+    return function () {
+      set(false);
+      trigger.removeEventListener("click", onClick);
+      wrap.removeEventListener("pointerenter", onEnter);
+      wrap.removeEventListener("pointerleave", onLeave);
+      wrap.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("click", onDocClick);
     };
   }
 
@@ -496,6 +588,9 @@
 
   function onBeforeEnter(data) {
     var next = data && data.next && data.next.container;
+    // The hero's opening (CSS in the Webflow head) waits for the loader on a
+    // first load; after a page change it starts as the new page lands.
+    document.documentElement.style.setProperty("--open-delay", M.page * M.cornerHold + "s");
     if (!next || !window.gsap || reduceMotion.matches) return;
     var r = bandRadius();
     if (!r) return;
@@ -517,7 +612,7 @@
      ----------------------------------------------------------------------- */
   function init(root) {
     destroy();
-    [marquee, jump, buttons, signup].forEach(function (mod) {
+    [marquee, jump, buttons, signup, follow].forEach(function (mod) {
       try {
         var off = mod(root || document);
         if (off) cleanups.push(off);

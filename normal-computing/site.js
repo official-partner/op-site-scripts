@@ -153,11 +153,12 @@ function barbaHashLand() {
     ScrollTrigger.refresh();
 }
 
-window.addEventListener("load", () => {
+window.addEventListener("load", () => setTimeout(() => {
+    // After the browser's own jump to the #section, so ours wins.
     let h = window.location.hash.replace(/^#/, ""),
         el = h && document.getElementById(h);
     el && window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 100), left: 0, behavior: "instant" });
-});
+}, 100));
 
 function scrollToId(t, e = 100) {
     let o = $("#" + t);

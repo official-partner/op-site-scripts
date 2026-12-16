@@ -31,7 +31,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-16a";
+  var BUILD = "moja 2026-12-16b";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -206,6 +206,9 @@
     var scrollV = 0;    // px per second, smoothed
     var raf = 0;
     var visible = true;
+    // The band waits at its first word ("Milkshakes") until it is fully in
+    // view, so the sentence can be read from its start (Sam, Dec 16).
+    var started = false;
     var userDx = 0;     // px moved by the visitor since the last frame (drag, trackpad)
     var mom = 0;        // px per second left by a flick, slowing down
     var dragging = false, lastPX = 0, lastPT = 0, dragV = 0, pointerId = null;
@@ -240,6 +243,16 @@
         scrollV += (v - scrollV) * 0.2;
         if (Math.abs(scrollV) > 20) dir = scrollV > 0 ? 1 : -1;
         target = dir * Math.min(1 + Math.abs(scrollV) * M.marqueeBoost, M.marqueeMax);
+      }
+      if (!started) {
+        var r = track.getBoundingClientRect();
+        if (userDx || dragging || mom || (r.top >= 0 && r.bottom <= window.innerHeight)) {
+          started = true;
+          rate = 0; // then it eases into its pace
+        } else {
+          schedule();
+          return;
+        }
       }
       rate += (target - rate) * M.marqueeEase;
 

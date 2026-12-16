@@ -31,7 +31,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-15g";
+  var BUILD = "moja 2026-12-16a";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -62,7 +62,7 @@
     buttonGrow: 1.05,     // scale of a button under the pointer
     buttonPress: 0.97,    // scale while pressed
     arrowNudge: "18%",    // how far the submit arrow leans on hover
-    marqueeSpeed: 60,     // px per second at 1440 wide, scaled with the screen
+    marqueeSpeed: 90,     // px per second at 1440 wide, scaled with the screen (was 60, Sam, Dec 16)
     marqueeBoost: 0.035,  // extra speed per px/s of scroll
     marqueeMax: 5,        // top speed, in times the base speed
     marqueeEase: 0.08,    // how fast the speed follows the scroll (0..1)

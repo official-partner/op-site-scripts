@@ -7,6 +7,7 @@
    2. NIS        Normal Inference Systems page: sphere, Typeform, #pre-order
    3. HARDWARE   Hardware page: model chart, mobile chart scroll, #performance
    4. CARDS      Research and home blog cards: Read more follows the External Link
+   5. RINGS      Home and Research silicon visuals: the eight rings follow the cursor
 
    Libraries stay in the Webflow footer, before the loader. The MathJax
    config also stays inline in Webflow, before the MathJax tag, so MathJax
@@ -1294,4 +1295,143 @@ function renderMathJax() {
 
   initExternalCards();
   if (window.barba) barba.hooks.after(initExternalCards);
+})();
+
+
+/* =========================================================================
+   5. RINGS
+   Home and Research "silicon" visuals (.home-silicon-visual): the static
+   picture is rebuilt from its eight ring layers (the client's Figma SVG), so
+   each ring can move on its own. The inner rings follow the cursor more than
+   the outer ones, which gives the tunnel a depth; with no cursor, the rings
+   drift and breathe slowly. The Research version (.is-hero) is the picture
+   as drawn; the Home version is the same rings turned half a turn.
+   Phones (touch and small screen) get the slow drift only. Reduced motion
+   keeps the static picture. Runs on first load and after every Barba change.
+   ========================================================================= */
+
+(function () {
+  var CDN = 'https://cdn.prod.website-files.com/67ae4a75c083dc1cf3edce9c/';
+  // file, left, top, width, height (% of the visual), opacity: from the SVG
+  var LAYERS = [
+    ['6b22cf0b13a37c9f99db6748_silicon-ring-0.webp', 0, 0, 100, 100, 0.1],
+    ['6b22cf0b437ff2fa980246b0_silicon-ring-1.webp', 0, 7.582, 84.836, 84.836, 0.3],
+    ['6b22cf0b9f066317f08939b6_silicon-ring-2.webp', 0, 13.564, 72.873, 72.873, 0.5],
+    ['6b22cf0b9f066317f08939c9_silicon-ring-3.webp', 0, 20.135, 59.646, 59.73, 0.7],
+    ['6b22cf0b9b9d0aa589f49d53_silicon-ring-4.webp', 0, 25.611, 48.778, 48.779, 1],
+    ['6b22cf0b16d652e7901e68ba_silicon-ring-5.webp', 0.168, 31.255, 37.574, 37.49, 1],
+    ['6b22cf0b3e93fd165bf7f616_silicon-ring-6.webp', 0, 35.889, 28.222, 28.222, 1],
+    ['6b22cf0c3d175e83bf243f36_silicon-ring-7.webp', 0, 40.185, 19.629, 19.629, 1]
+  ];
+  var R = { items: [], tick: null };
+
+  if (!document.getElementById('rings-css')) {
+    var st = document.createElement('style');
+    st.id = 'rings-css';
+    st.textContent = '.rings{position:absolute;inset:0;pointer-events:none;opacity:0}.rings_layer{position:absolute;will-change:transform;transform-origin:0 50%}.rings_layer img{display:block;width:100%;height:100%}.rings.is-turned .rings_layer img{transform:rotate(180deg)}';
+    document.head.appendChild(st);
+  }
+
+  function destroyRings() {
+    if (R.tick) gsap.ticker.remove(R.tick);
+    R.items.splice(0).forEach(function (it) {
+      it.off.forEach(function (fn) { fn(); });
+      it.io && it.io.disconnect();
+      it.el.remove();
+      gsap.set(it.img, { clearProps: 'opacity' });
+    });
+    R.tick = null;
+  }
+
+  function isPhone() {
+    return window.matchMedia('(hover: none), (pointer: coarse)').matches &&
+      window.matchMedia('(max-width: 767px)').matches;
+  }
+
+  function initRings(scope) {
+    destroyRings();
+    if (window.Webflow && Webflow.env && Webflow.env('editor') !== undefined) return;
+    if (typeof gsap === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var phone = isPhone();
+
+    (scope || document).querySelectorAll('.home-silicon-visual').forEach(function (box) {
+      var img = box.querySelector('img');
+      if (!img) return;
+      var el = document.createElement('div');
+      el.className = 'rings' + (box.classList.contains('is-hero') ? '' : ' is-turned');
+      el.setAttribute('aria-hidden', 'true');
+      var layers = LAYERS.map(function (l) {
+        var d = document.createElement('div');
+        d.className = 'rings_layer';
+        d.style.cssText = 'left:' + l[1] + '%;top:' + l[2] + '%;width:' + l[3] + '%;height:' + l[4] + '%;opacity:' + l[5];
+        var i = document.createElement('img');
+        i.src = CDN + l[0];
+        i.alt = '';
+        i.decoding = 'async';
+        d.appendChild(i);
+        el.appendChild(d);
+        return d;
+      });
+      box.appendChild(el);
+
+      var it = { el: el, img: img, layers: layers, m: { x: 0, y: 0 }, c: { x: 0, y: 0 }, active: false, visible: false, off: [], io: null };
+      var sec = box.closest('section') || box;
+      if (!phone) {
+        var move = function (e) {
+          var r = box.getBoundingClientRect();
+          it.m.x = gsap.utils.clamp(-1, 1, (e.clientX - (r.left + r.width / 2)) / (r.width * 0.75));
+          it.m.y = gsap.utils.clamp(-1, 1, (e.clientY - (r.top + r.height / 2)) / (r.height * 0.75));
+          it.active = true;
+        };
+        var leave = function () { it.active = false; };
+        sec.addEventListener('pointermove', move);
+        sec.addEventListener('pointerleave', leave);
+        it.off.push(function () {
+          sec.removeEventListener('pointermove', move);
+          sec.removeEventListener('pointerleave', leave);
+        });
+      }
+      it.io = new IntersectionObserver(function (en) { it.visible = en[0].isIntersecting; });
+      it.io.observe(box);
+
+      // show the rings once every layer has loaded, then hide the static picture
+      Promise.all(layers.map(function (d) {
+        var i = d.firstChild;
+        return i.decode ? i.decode().catch(function () {}) : Promise.resolve();
+      })).then(function () {
+        if (!el.isConnected) return;
+        gsap.to(el, { opacity: 1, duration: 0.6, ease: 'power2.out' });
+        gsap.to(img, { opacity: 0, duration: 0.6, ease: 'power2.out' });
+      });
+      R.items.push(it);
+    });
+
+    if (!R.items.length) return;
+    R.tick = function (t) {
+      R.items.forEach(function (it) {
+        if (!it.visible) return;
+        var w = it.el.offsetWidth, h = it.el.offsetHeight;
+        var tx = it.active ? it.m.x : Math.sin(t * 0.35) * 0.4;
+        var ty = it.active ? it.m.y : Math.cos(t * 0.27) * 0.35;
+        it.c.x += (tx - it.c.x) * 0.06;
+        it.c.y += (ty - it.c.y) * 0.06;
+        it.layers.forEach(function (d, i) {
+          var depth = i / (it.layers.length - 1);           // 0 outer ring, 1 inner ring
+          // the rings sit on the left edge: they travel less to the left, so none pokes out of the outer ring
+          var x = it.c.x * (it.c.x < 0 ? 0.3 : 1) * w * (0.01 + 0.09 * depth);
+          var y = it.c.y * h * (0.015 + 0.13 * depth);
+          var s = 1 + 0.02 * Math.sin(t * 1.1 - i * 0.6);    // a slow wave travels down the rings
+          d.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + s.toFixed(4) + ')';
+        });
+      });
+    };
+    gsap.ticker.add(R.tick);
+  }
+
+  initRings(document);
+  if (window.barba) {
+    barba.hooks.beforeLeave(function () { destroyRings(); });
+    barba.hooks.after(function () { initRings(document); });
+  }
 })();

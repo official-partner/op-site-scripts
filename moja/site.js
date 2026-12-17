@@ -36,7 +36,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-17b";
+  var BUILD = "moja 2026-12-17c";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -159,7 +159,18 @@
     "@media (hover:hover) and (pointer:fine) and (min-width:768px){",
     ".marquee_wrap{cursor:grab;-webkit-user-select:none;user-select:none;}",
     ".marquee_wrap.is-dragging{cursor:grabbing;}}",
+    // Touch screens and phone widths: the band and the elephants' rocking are
+    // CSS animations, run by the browser's compositor, so a busy page (the
+    // scroll, a font, a script) never makes them stutter. JS only measures
+    // the loop and says when to run.
+    ".marquee_wrap.is-css .marquee_track{transform:translate3d(var(--mq-from,0px),0,0);",
+    "animation:moja-marquee var(--mq-dur,20s) linear infinite paused;}",
+    ".marquee_wrap.is-css .marquee_icon{animation:moja-rock .82s ease-in-out calc(var(--i,0) * -.45s) infinite alternate paused;}",
+    ".marquee_wrap.is-css.is-running .marquee_track,.marquee_wrap.is-css.is-running .marquee_icon{animation-play-state:running;}",
+    "@keyframes moja-marquee{from{transform:translate3d(var(--mq-from,0px),0,0)}to{transform:translate3d(var(--mq-to,0px),0,0)}}",
+    "@keyframes moja-rock{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}",
     "@media (prefers-reduced-motion: reduce){",
+    ".marquee_wrap.is-css .marquee_track,.marquee_wrap.is-css .marquee_icon{animation:none;}",
     ".button_fill,.is-hover-ready,.signup_submit .signup_arrow,.topbar_menu,.topbar_menu-link,.topbar_chevron{transition-duration:0s!important;transition-delay:0s!important;}",
     ".topbar_menu-link{transform:none;}",
     ".is-hover-ready.is-filling,.is-hover-ready.is-pressed{transform:none;}",
@@ -235,6 +246,17 @@
       icons = $$(".marquee_icon", track);
       var firstText = $(".marquee_text", group);
       textSize = firstText ? parseFloat(getComputedStyle(firstText).fontSize) || 0 : 0;
+      if (simple) {
+        // One CSS loop: from "Milkshakes" a third of the way in, one group
+        // to the left, at a steady speed in text heights per second.
+        var from = Math.min(wrap.clientWidth * M.marqueeStartAt, distance) - distance;
+        var speed = (textSize || 40) * M.marqueeTouchEm;
+        track.style.setProperty("--mq-from", from.toFixed(1) + "px");
+        track.style.setProperty("--mq-to", (from - distance).toFixed(1) + "px");
+        track.style.setProperty("--mq-dur", (distance / speed).toFixed(2) + "s");
+        icons.forEach(function (ic, i) { ic.style.setProperty("--i", i); });
+        return;
+      }
       if (!started) {
         // "Milkshakes" waits a third of the way in, so there is time to
         // read it once it moves; the end of the previous loop fills the left.
@@ -311,6 +333,10 @@
     }
 
     function sync() {
+      if (simple) {
+        wrap.classList.toggle("is-running", started && visible && !reduceMotion.matches);
+        return;
+      }
       if (still()) {
         if (raf) cancelAnimationFrame(raf);
         raf = 0;
@@ -330,6 +356,22 @@
       sync();
     });
     io.observe(track);
+
+    // Touch: the band starts once its line of text is fully on screen
+    // (checked on scroll until then, then the check goes away).
+    function checkStart() {
+      if (started) return;
+      var r = track.getBoundingClientRect();
+      if (r.height && r.top >= 0 && r.bottom <= window.innerHeight) {
+        started = true;
+        window.removeEventListener("scroll", checkStart);
+        sync();
+      }
+    }
+    if (simple) {
+      wrap.classList.add("is-css");
+      window.addEventListener("scroll", checkStart, { passive: true });
+    }
 
     var lastWidth = window.innerWidth;
     var timer;
@@ -383,7 +425,7 @@
 
     // Wait for the fonts so the group width is final.
     (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())
-      .then(function () { measure(); sync(); });
+      .then(function () { measure(); if (simple) checkStart(); sync(); });
 
     // Lets the sign-up make the elephants hop.
     track.__hop = function () {
@@ -405,6 +447,7 @@
       clearTimeout(timer);
       if (raf) cancelAnimationFrame(raf);
       io.disconnect();
+      window.removeEventListener("scroll", checkStart);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", sync);
       if (reduceMotion.removeEventListener) reduceMotion.removeEventListener("change", sync);
@@ -413,7 +456,9 @@
       wrap.removeEventListener("pointermove", onMove);
       wrap.removeEventListener("pointerup", onUp);
       wrap.removeEventListener("pointercancel", onUp);
-      wrap.classList.remove("is-dragging");
+      wrap.classList.remove("is-dragging", "is-css", "is-running");
+      ["--mq-from", "--mq-to", "--mq-dur"].forEach(function (k) { track.style.removeProperty(k); });
+      icons.forEach(function (ic) { ic.style.removeProperty("--i"); ic.style.transform = ""; });
       copies.forEach(function (c) { if (c.parentNode) c.parentNode.removeChild(c); });
       track.style.transform = "";
       delete track.__hop;

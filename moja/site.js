@@ -31,7 +31,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-16c";
+  var BUILD = "moja 2026-12-16d";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -62,7 +62,7 @@
     buttonGrow: 1.05,     // scale of a button under the pointer
     buttonPress: 0.97,    // scale while pressed
     arrowNudge: "18%",    // how far the submit arrow leans on hover
-    marqueeSpeed: 90,     // px per second at 1440 wide, scaled with the screen (was 60, Sam, Dec 16)
+    marqueeSpeed: 126,    // px per second at 1440 wide, scaled with the screen (60, then 90, then +40%, Sam, Dec 16)
     marqueeStartAt: 0.35, // where "Milkshakes" waits before the band starts, share of its width
     marqueeBoost: 0.035,  // extra speed per px/s of scroll
     marqueeMax: 5,        // top speed, in times the base speed

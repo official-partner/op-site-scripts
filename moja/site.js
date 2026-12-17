@@ -31,7 +31,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-16b";
+  var BUILD = "moja 2026-12-16c";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -63,6 +63,7 @@
     buttonPress: 0.97,    // scale while pressed
     arrowNudge: "18%",    // how far the submit arrow leans on hover
     marqueeSpeed: 90,     // px per second at 1440 wide, scaled with the screen (was 60, Sam, Dec 16)
+    marqueeStartAt: 0.35, // where "Milkshakes" waits before the band starts, share of its width
     marqueeBoost: 0.035,  // extra speed per px/s of scroll
     marqueeMax: 5,        // top speed, in times the base speed
     marqueeEase: 0.08,    // how fast the speed follows the scroll (0..1)
@@ -222,7 +223,14 @@
       // is exactly one loop.
       distance = width;
       icons = $$(".marquee_icon", track);
-      x = x % distance;
+      if (!started) {
+        // "Milkshakes" waits a third of the way in, so there is time to
+        // read it once it moves; the end of the previous loop fills the left.
+        x = Math.min(wrap.clientWidth * M.marqueeStartAt, distance) - distance;
+        track.style.transform = "translate3d(" + x.toFixed(2) + "px,0,0)";
+      } else {
+        x = x % distance;
+      }
     }
 
     function still() {

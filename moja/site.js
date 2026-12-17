@@ -1,7 +1,9 @@
 /* =========================================================================
    MOJA · SITE JS
-   Coming-soon site (Webflow, Lumos V2). Barba, Lenis, GSAP and the starter
-   script (Barba transitions) stay in the Webflow footer, before the loader.
+   Coming-soon site (Webflow, Lumos V2). The Webflow footer loads only the
+   Barba and Lenis libraries, then this file; GSAP comes from Webflow's GSAP
+   integration. This file starts them itself (section 8, which replaces the
+   Lumos starter script, removed from the footer on Dec 17).
 
    0. MOTION     the site's motion tokens (CSS custom properties + JS)
    1. MARQUEE    the butter band loops; it speeds up with the scroll and
@@ -16,7 +18,9 @@
                  click, Escape, click outside)
    7. STACK      bands slide over the section before them ([data-stack])
    5. PAGE       the arriving page's top corners are rounded like the bands
-                 and flatten as it lands (on top of the starter's slide)
+                 and flatten as it lands (on top of the page slide)
+   8. CORE       Lenis smooth scroll and the Barba page change (the old
+                 page rises and darkens, the new one slides up over it)
 
    Each module returns a cleanup function. Everything starts on load and
    again after each Barba page change; cleanups run before Barba leaves.
@@ -31,7 +35,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-16d";
+  var BUILD = "moja 2026-12-17a";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -40,11 +44,8 @@
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
   function isPhone() { return !finePointer.matches || phoneWidth.matches; }
-  function getLenis() {
-    // The starter declares `let lenis` at the top level of its script.
-    try { if (typeof lenis !== "undefined" && lenis) return lenis; } catch (e) { /* none */ }
-    return window.lenis || null;
-  }
+  var lenis = null;     // started in section 8 (none in Safari or on phones)
+  function getLenis() { return lenis; }
 
   /* -----------------------------------------------------------------------
      0. MOTION TOKENS
@@ -55,7 +56,7 @@
     hover: 250,           // a hover, a focus
     open: 450,            // the button fill arriving
     base: 800,            // headings, arrivals
-    page: 1.2,            // the starter's page change (seconds, GSAP)
+    page: 1.2,            // the page change (seconds, GSAP)
     cornerHold: 0.5,      // share of the page change before the corners flatten
     easeOut: "cubic-bezier(0.23, 1, 0.32, 1)",
     easeArrive: "cubic-bezier(0.625, 0.05, 0, 1)",
@@ -730,8 +731,8 @@
   function stack(root) {
     var gsap = window.gsap;
     if (!gsap || reduceMotion.matches || isPhone()) return null;
-    // Driven by the scroll here, not by ScrollTrigger: the starter kills every
-    // ScrollTrigger as a page change begins, which snapped the hero back up
+    // Driven by the scroll here, not by ScrollTrigger: every ScrollTrigger is
+    // killed as a page change begins (section 8), which snapped the hero back up
     // while the old page was leaving.
     var items = [];
     $$("[data-stack]", root).forEach(function (band) {
@@ -785,7 +786,7 @@
 
   /* -----------------------------------------------------------------------
      5. PAGE CHANGE
-     Job: make the change of page speak the bands' language. The starter
+     Job: make the change of page speak the bands' language. Section 8
      slides the new page up over the old one; here its top corners start
      rounded at the band radius and flatten as it lands.
      ----------------------------------------------------------------------- */
@@ -810,13 +811,182 @@
       { clipPath: "inset(0px 0px 0px 0px round " + r + "px " + r + "px 0px 0px)" },
       {
         // The corners stay full while the page travels and flatten over the
-        // landing (the second half of the starter's slide), ending with it.
+        // landing (the second half of the slide), ending with it.
         clipPath: "inset(0px 0px 0px 0px round 0px 0px 0px 0px)",
         delay: M.page * M.cornerHold,
         duration: M.page * (1 - M.cornerHold),
         ease: "power1.inOut",
         clearProps: "clipPath"
       });
+  }
+
+
+  /* -----------------------------------------------------------------------
+     8. CORE: LENIS AND BARBA
+     Job: smooth scroll and the change of page, as the Lumos starter did
+     before it left the footer. Lenis: not in Safari, and not on phones or
+     at phone width (they keep the native scroll). Barba: the old page
+     rises a quarter of the screen and darkens while the new one slides up
+     over it (1.2 s), then the page goes back to its top.
+     ----------------------------------------------------------------------- */
+  function isSafari() {
+    return /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+  }
+
+  function initLenis() {
+    if (lenis || !window.Lenis || !window.gsap || isSafari() || isPhone()) return;
+    lenis = new window.Lenis({ lerp: 0.15, wheelMultiplier: 1 });
+    window.lenis = lenis; // for the console and the OP review app
+    if (window.ScrollTrigger) lenis.on("scroll", window.ScrollTrigger.update);
+    window.gsap.ticker.add(function (time) { lenis.raf(time * 1000); });
+    window.gsap.ticker.lagSmoothing(0);
+  }
+
+  function killScrollTriggers() {
+    if (window.ScrollTrigger) window.ScrollTrigger.getAll().forEach(function (t) { t.kill(); });
+  }
+
+  function resetPage(container) {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    window.gsap.set(container, { clearProps: "position,top,left,right,zIndex" });
+    if (lenis) {
+      lenis.scrollTo(0, { immediate: true });
+      lenis.resize();
+      lenis.start();
+    }
+  }
+
+  function resetWebflow(nextHtml) {
+    // Webflow's own scripts (the native form among them) start again on the
+    // new page, with the new page's id.
+    try {
+      var nextDoc = new DOMParser().parseFromString(nextHtml, "text/html");
+      var pageId = nextDoc.documentElement.getAttribute("data-wf-page");
+      if (pageId) document.documentElement.setAttribute("data-wf-page", pageId);
+      if (window.Webflow) {
+        window.Webflow.destroy();
+        window.Webflow.ready();
+        var ix2 = window.Webflow.require && window.Webflow.require("ix2");
+        if (ix2 && ix2.init) ix2.init();
+      }
+    } catch (e) {
+      console.warn("[moja] resetWebflow", e);
+    }
+  }
+
+  function runPageScripts(container) {
+    // An embed marked data-page-script runs again when its page arrives.
+    $$("script[data-page-script]", container).forEach(function (old) {
+      var el = document.createElement("script");
+      el.textContent = old.textContent;
+      document.body.appendChild(el);
+    });
+  }
+
+  function leaveAnimation(current) {
+    var gsap = window.gsap;
+    var tl = gsap.timeline({ onComplete: function () { current.remove(); } });
+    if (reduceMotion.matches) return tl.set(current, { autoAlpha: 0 });
+    var overlay = document.querySelector("[data-transition-dark]");
+    if (overlay) {
+      tl.fromTo(overlay, { autoAlpha: 0 }, { autoAlpha: 0.8, duration: M.page, ease: "parallax" }, 0);
+    }
+    tl.fromTo(current, { y: "0vh" }, { y: "-25vh", duration: M.page, ease: "parallax" }, 0);
+    if (overlay) tl.set(overlay, { autoAlpha: 0 });
+    return tl;
+  }
+
+  function enterAnimation(next) {
+    var gsap = window.gsap;
+    var tl = gsap.timeline();
+    if (reduceMotion.matches) {
+      tl.set(next, { autoAlpha: 1 });
+    } else {
+      tl.set(next, { zIndex: 3 });
+      tl.fromTo(next, { y: "100vh" }, { y: "0vh", duration: M.page, clearProps: "all", ease: "parallax" }, 0);
+    }
+    tl.add("pageReady");
+    tl.call(resetPage, [next], "pageReady");
+    return new Promise(function (resolve) { tl.call(resolve, null, "pageReady"); });
+  }
+
+  function onCurrentLink(e) {
+    // A link to the page already open goes back to its top, smoothly.
+    var a = e.target.closest && e.target.closest("a.w--current");
+    if (!a || a.hostname !== location.hostname || a.pathname !== location.pathname || a.hash) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (lenis) lenis.scrollTo(0, { duration: 0.5 });
+    else window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function initGridKey() {
+    // On the webflow.io test address, G shows or hides the Lumos grid.
+    if (!/webflow\.io$/.test(location.hostname)) return;
+    var wrap = document.querySelector(".guide_wrap");
+    if (!wrap) return;
+    wrap.style.display = "none";
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "g" || e.key === "G") wrap.style.display = wrap.style.display === "none" ? "block" : "none";
+    });
+  }
+
+  function initCore() {
+    var gsap = window.gsap;
+    try { history.scrollRestoration = "manual"; } catch (e) { /* old browsers */ }
+    initGridKey();
+    document.addEventListener("click", onCurrentLink, true);
+    if (!gsap) { initLenis(); return; }
+
+    if (window.CustomEase) {
+      if (window.gsap.registerPlugin) gsap.registerPlugin(window.CustomEase);
+      window.CustomEase.create("osmo", "0.625, 0.05, 0, 1");
+      window.CustomEase.create("parallax", "0.7, 0.05, 0.13, 1");
+      gsap.defaults({ ease: "osmo", duration: 0.6 });
+    }
+
+    initLenis();
+    var barba = window.barba;
+    if (!barba || !barba.init) return;
+
+    barba.hooks.before(function () {
+      pageChanging = true; // the stacked sections hold still while the page leaves
+      killScrollTriggers();
+      if (lenis) lenis.stop();
+    });
+    barba.hooks.beforeEnter(function (data) {
+      gsap.set(data.next.container, { position: "fixed", top: 0, left: 0, right: 0, zIndex: 3 });
+      onBeforeEnter(data);
+    });
+    barba.hooks.afterLeave(killScrollTriggers);
+    barba.hooks.enter(function (data) { runPageScripts(data.next.container); });
+    barba.hooks.afterEnter(function (data) {
+      if (data && data.next && data.next.html) resetWebflow(data.next.html);
+      if (lenis) { lenis.resize(); lenis.start(); }
+      if (window.ScrollTrigger) window.ScrollTrigger.refresh();
+    });
+    // No teardown before the leave: the old page keeps moving while it
+    // slides away (stopping it reset the marquee in view). init() tears the
+    // old page down once the new one is in.
+    barba.hooks.after(function (data) {
+      pageChanging = false;
+      init((data && data.next && data.next.container) || document);
+    });
+
+    barba.init({
+      debug: false,
+      timeout: 7000,
+      preventRunning: true,
+      transitions: [{
+        name: "default",
+        sync: true, // the old page leaves while the new one arrives
+        once: function (data) {
+          return gsap.timeline().call(resetPage, [data.next.container], 0);
+        },
+        leave: function (data) { return leaveAnimation(data.current.container); },
+        enter: function (data) { return enterAnimation(data.next.container); }
+      }]
+    });
   }
 
   /* -----------------------------------------------------------------------
@@ -844,19 +1014,8 @@
     if (window.Webflow && Webflow.env && Webflow.env("editor") !== undefined) return;
     console.log("[moja] build " + BUILD);
     injectCss();
+    initCore(); // Lenis first, so the modules below find it
     init(document);
-
-    if (window.barba && barba.hooks) {
-      // No teardown before the leave: the old page keeps moving while it
-      // slides away (stopping it reset the marquee in view). init() tears
-      // the old page down once the new one is in.
-      barba.hooks.before(function () { pageChanging = true; });
-      barba.hooks.beforeEnter(onBeforeEnter);
-      barba.hooks.after(function (data) {
-        pageChanging = false;
-        init((data && data.next && data.next.container) || document);
-      });
-    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

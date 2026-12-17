@@ -36,7 +36,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-17c";
+  var BUILD = "moja 2026-12-17d";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -200,7 +200,9 @@
 
     var copies = [];
     function fill(width) {
-      var needed = Math.max(1, Math.ceil(window.innerWidth / width));
+      // The CSS loop (touch) starts one group further left to show the end of
+      // the previous loop, so it needs one more copy to never run out.
+      var needed = Math.max(1, Math.ceil(window.innerWidth / width)) + (simple ? 1 : 0);
       while (copies.length < needed) {
         var copy = group.cloneNode(true);
         copy.setAttribute("aria-hidden", "true");

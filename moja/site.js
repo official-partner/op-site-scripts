@@ -6,8 +6,9 @@
    Lumos starter script, removed from the footer on Dec 17).
 
    0. MOTION     the site's motion tokens (CSS custom properties + JS)
-   1. MARQUEE    the butter band loops; it speeds up with the scroll and
-                 turns round when the visitor scrolls up; the elephants rock
+   1. MARQUEE    the butter band loops; on computers it speeds up with the
+                 scroll, turns round when the visitor scrolls up and can be
+                 dragged; on touch screens it simply runs; the elephants rock
    2. JUMP       "Tell me when" scrolls to the sign-up and focuses the field
    3. BUTTONS    pointer fill (a butter circle grows from where the pointer
                  enters and leaves where it exits), slight grow, press
@@ -35,7 +36,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-17a";
+  var BUILD = "moja 2026-12-17b";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -64,6 +65,8 @@
     buttonPress: 0.97,    // scale while pressed
     arrowNudge: "18%",    // how far the submit arrow leans on hover
     marqueeSpeed: 126,    // px per second at 1440 wide, scaled with the screen (60, then 90, then +40%, Sam, Dec 16)
+    marqueeTouchEm: 2,    // touch screens and phone widths: speed in text heights per second, steady
+                          // (no drag, no scroll boost or turn-round there; Sam, Dec 17)
     marqueeStartAt: 0.35, // where "Milkshakes" waits before the band starts, share of its width
     marqueeBoost: 0.035,  // extra speed per px/s of scroll
     marqueeMax: 5,        // top speed, in times the base speed
@@ -151,9 +154,11 @@
     ".signup_input:-webkit-autofill,.signup_input:-webkit-autofill:hover,.signup_input:-webkit-autofill:focus{",
     "-webkit-text-fill-color:var(--swatch--red);caret-color:var(--swatch--red);",
     "transition:background-color 100000s 0s,color 100000s 0s;}",
-    // The marquee can be dragged (and scrolled sideways with a trackpad).
-    ".marquee_wrap{cursor:grab;touch-action:pan-y;-webkit-user-select:none;user-select:none;}",
-    ".marquee_wrap.is-dragging{cursor:grabbing;}",
+    // The marquee can be dragged (and scrolled sideways with a trackpad), on
+    // computers only: on touch screens it simply runs.
+    "@media (hover:hover) and (pointer:fine) and (min-width:768px){",
+    ".marquee_wrap{cursor:grab;-webkit-user-select:none;user-select:none;}",
+    ".marquee_wrap.is-dragging{cursor:grabbing;}}",
     "@media (prefers-reduced-motion: reduce){",
     ".button_fill,.is-hover-ready,.signup_submit .signup_arrow,.topbar_menu,.topbar_menu-link,.topbar_chevron{transition-duration:0s!important;transition-delay:0s!important;}",
     ".topbar_menu-link{transform:none;}",
@@ -208,6 +213,10 @@
     var scrollV = 0;    // px per second, smoothed
     var raf = 0;
     var visible = true;
+    // Touch screens (phones, iPad) and phone widths: a steady band, nothing
+    // to drag, no reaction to the scroll.
+    var simple = isPhone();
+    var textSize = 0;
     // The band waits at its first word ("Milkshakes") until it is fully in
     // view, so the sentence can be read from its start (Sam, Dec 16).
     var started = false;
@@ -224,6 +233,8 @@
       // is exactly one loop.
       distance = width;
       icons = $$(".marquee_icon", track);
+      var firstText = $(".marquee_text", group);
+      textSize = firstText ? parseFloat(getComputedStyle(firstText).fontSize) || 0 : 0;
       if (!started) {
         // "Milkshakes" waits a third of the way in, so there is time to
         // read it once it moves; the end of the previous loop fills the left.
@@ -245,7 +256,7 @@
       lastT = t;
 
       var target = 1;
-      if (!isPhone()) {
+      if (!simple) {
         var y = window.scrollY;
         var v = dt ? (y - lastY) / dt : 0;
         lastY = y;
@@ -265,7 +276,9 @@
       }
       rate += (target - rate) * M.marqueeEase;
 
-      var speed = M.marqueeSpeed * Math.max(window.innerWidth, 390) / 1440;
+      var speed = simple && textSize
+        ? textSize * M.marqueeTouchEm
+        : M.marqueeSpeed * Math.max(window.innerWidth, 390) / 1440;
       // The visitor's hand comes first: a drag holds the band, a flick or a
       // trackpad swipe carries it, then it slows down into its own pace.
       x += userDx;
@@ -360,11 +373,13 @@
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", sync);
     if (reduceMotion.addEventListener) reduceMotion.addEventListener("change", sync);
-    wrap.addEventListener("wheel", onWheel, { passive: false });
-    wrap.addEventListener("pointerdown", onDown);
-    wrap.addEventListener("pointermove", onMove);
-    wrap.addEventListener("pointerup", onUp);
-    wrap.addEventListener("pointercancel", onUp);
+    if (!simple) {
+      wrap.addEventListener("wheel", onWheel, { passive: false });
+      wrap.addEventListener("pointerdown", onDown);
+      wrap.addEventListener("pointermove", onMove);
+      wrap.addEventListener("pointerup", onUp);
+      wrap.addEventListener("pointercancel", onUp);
+    }
 
     // Wait for the fonts so the group width is final.
     (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())

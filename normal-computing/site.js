@@ -6,6 +6,8 @@
    1. MAIN       the site's original footer script (Barba, menu, sections)
    2. NIS        Normal Inference Systems page: sphere, Typeform, #pre-order
    3. HARDWARE   Hardware page: model chart, mobile chart scroll, #performance
+   4. CARDS      Research and home blog cards: Read more follows the External Link
+   5. RINGS      Home and Research silicon visuals: the eight rings follow the cursor
 
    Libraries stay in the Webflow footer, before the loader. The MathJax
    config also stays inline in Webflow, before the MathJax tag, so MathJax
@@ -79,7 +81,7 @@ $(document).ready(function() {
         before() {
             lenisActive && lenis.stop()
         },
-        enter: t => ($(t.next.container).addClass("fixed"), gsap.to(".page-tr", {
+        enter: t => (barbaHashPrepare(t), $(t.next.container).addClass("fixed"), gsap.to(".page-tr", {
             opacity: 1,
             duration: .8,
             ease: "power2.Out"
@@ -93,11 +95,11 @@ $(document).ready(function() {
             duration: 1.55,
             ease: "power3.inOut"
         }), gsap.fromTo(t.next.container, {
-            y: "60vh",
-            clipPath: "inset(100% 0% 0% 0%)"
+            y: barbaHash ? .6 * window.innerHeight - barbaHash.y : "60vh",
+            clipPath: barbaHash ? "inset(" + (barbaHash.y + barbaHash.h) + "px 0px 0px 0px)" : "inset(100% 0% 0% 0%)"
         }, {
-            y: "0vh",
-            clipPath: "inset(0% 0% 0% 0%)",
+            y: barbaHash ? -barbaHash.y : "0vh",
+            clipPath: barbaHash ? "inset(" + barbaHash.y + "px 0px 0px 0px)" : "inset(0% 0% 0% 0%)",
             duration: 1.4,
             delay: .1,
             ease: "expo.out"
@@ -105,7 +107,7 @@ $(document).ready(function() {
         after() {
             clearStyles(".page_main"), gsap.set(".tr", {
                 opacity: 0
-            }), $(".page_main").removeClass("fixed"), setTimeout(() => {
+            }), $(".page_main").removeClass("fixed"), barbaHashLand(), setTimeout(() => {
                 lenisActive && lenis.start()
             }, 10)
         },
@@ -122,6 +124,45 @@ $(document).ready(function() {
     }, ]
 });
 let barbaScrollTarget = null;
+
+/* A link to a section of another page (/hardware#pre-order): the page
+   transition brings in that section, not the top of the page. The next
+   page slides in already moved up to the section, then the page is
+   scrolled there with no motion, so nothing jumps. The section sits
+   under the nav by the same 100px as scrollToId. A first visit with a
+   #section in the address lands there too. */
+let barbaHash = null;
+
+function barbaHashPrepare(t) {
+    barbaHash = null;
+    let h = t && t.next && t.next.url && t.next.url.hash;
+    if (!h) return;
+    h = String(h).replace(/^#/, "");
+    let c = t.next.container,
+        el = c && h && c.querySelector("#" + CSS.escape(h));
+    if (!el) return;
+    // y: where the view starts in the page; h: the page's height. The mask
+    // moves over the view exactly as it does over the top of a page.
+    barbaHash = {
+        y: Math.max(0, Math.round(el.getBoundingClientRect().top - c.getBoundingClientRect().top - 100)),
+        h: c.offsetHeight
+    };
+}
+
+function barbaHashLand() {
+    if (!barbaHash) return;
+    let y = barbaHash.y;
+    barbaHash = null;
+    window.scrollTo({ top: y, left: 0, behavior: "instant" });
+    ScrollTrigger.refresh();
+}
+
+window.addEventListener("load", () => setTimeout(() => {
+    // After the browser's own jump to the #section, so ours wins.
+    let h = window.location.hash.replace(/^#/, ""),
+        el = h && document.getElementById(h);
+    el && window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 100), left: 0, behavior: "instant" });
+}, 100));
 
 function scrollToId(t, e = 100) {
     let o = $("#" + t);
@@ -987,7 +1028,7 @@ function renderMathJax() {
 /* =========================================================================
    3. HARDWARE
    Hardware page: model chart positions, chart scroll on tablet and mobile,
-   "See performance" scroll. Runs on first load and after every Barba
+   "See performance" scroll, the two dropdowns. Runs on first load and after every Barba
    transition. Does nothing on other pages.
    ========================================================================= */
 
@@ -1107,17 +1148,290 @@ function renderMathJax() {
     });
   }
 
+  // ---------- Dropdowns (methodology, model size sources) ----------
+  // Same behaviour as the site's drawers: .open on the item opens its
+  // .drawer-bottom (CSS rule already on the site).
+  // - Model size sources: a text toggle, its chevron turns from right to down.
+  // - Benchmark methodology: a Btn / Main inside the head, its arrow points
+  //   down-right (Figma) and turns down when open. The button itself takes
+  //   clicks and keyboard.
+  // Skips any head that has the drawer-top attribute, which the site's own
+  // drawer code already handles.
+  function initDisclosures() {
+    document.querySelectorAll('.hw-disclosure-head').forEach(function (head) {
+      if (head.dataset.hwDrawer || head.hasAttribute('drawer-top')) return;
+      var item = head.closest('.hw-disclosure');
+      if (!item) return;
+      head.dataset.hwDrawer = '1';
+
+      var chevron = head.querySelector('.hw-disclosure-chevron');
+      var arrow = head.querySelector('.arrow-rotate');
+      var control = Array.prototype.find.call(head.querySelectorAll('button, a'), function (el) {
+        return el.offsetWidth > 0;
+      });
+      // The arrow turns inside its square: the square itself stays put
+      // (inline style keeps the site's ".open .arrow-btn-wrap" rotation off).
+      if (arrow) {
+        gsap.set(head.querySelector('.arrow-btn-wrap'), { rotate: 0 });
+        gsap.set(arrow, { rotate: 90 });
+      }
+
+      if (control) {
+        control.setAttribute('aria-expanded', 'false');
+      } else {
+        control = head;
+        head.setAttribute('role', 'button');
+        head.setAttribute('tabindex', '0');
+        head.setAttribute('aria-expanded', 'false');
+        head.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggle();
+          }
+        });
+      }
+
+      function toggle() {
+        var open = !item.classList.contains('open');
+        item.classList.toggle('open', open);
+        control.setAttribute('aria-expanded', String(open));
+        if (chevron) gsap.to(chevron, { rotate: open ? 90 : 0, duration: 0.3, ease: 'power2.out' });
+        if (arrow) gsap.to(arrow, { rotate: open ? 135 : 90, duration: 0.3, ease: 'power2.out' });
+        setTimeout(function () { ScrollTrigger.refresh(); }, 600);
+      }
+
+      head.addEventListener('click', function (e) {
+        // With a button inside, only the button opens the dropdown.
+        if (control !== head && !control.contains(e.target)) return;
+        if (e.target.closest('a[href]')) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        toggle();
+      });
+    });
+  }
+
   function initHardware() {
     teardown();
     if (inEditor()) return;
     initModelPoints();
     initModelScroll();
     initPerformanceLink();
+    initDisclosures();
   }
 
   initHardware();
   if (window.barba) {
     barba.hooks.beforeLeave(teardown);
     barba.hooks.after(initHardware);
+  }
+})();
+
+
+/* =========================================================================
+   4. CARDS
+   Blog cards on Research and the homepage, like the Writing page: when a post
+   has an External Link, the whole card and its "Read more" open it in a new
+   tab; otherwise they open the post. Each card's collection item carries
+   data-external, bound in Webflow to the External Link field. Selected Research
+   cards also carry data-post (the post's slug): their button is bound to the
+   External Link, so without one it opens the post. A forthcoming card (its
+   author line, [data-forthcoming], is shown) loses its button and its links.
+   Runs on first load and after every Barba transition.
+   ========================================================================= */
+
+(function () {
+  function initExternalCards() {
+    document.querySelectorAll('[data-external]').forEach(function (card) {
+      // Forthcoming research: Webflow shows the author line only when the
+      // post's Forthcoming switch is on. Then the card has no button and
+      // opens nothing.
+      var author = card.querySelector('[data-forthcoming]');
+      if (author && !author.closest('.w-condition-invisible')) {
+        card.querySelectorAll('.hw-btn-group').forEach(function (el) { el.style.display = 'none'; });
+        card.querySelectorAll('a').forEach(function (a) {
+          a.removeAttribute('href');
+          a.setAttribute('tabindex', '-1');
+          a.setAttribute('aria-hidden', 'true');
+          a.style.pointerEvents = 'none';
+        });
+        return;
+      }
+      var url = (card.getAttribute('data-external') || '').trim();
+      // An External Link to one of the site's own pages (normalcomputing.com)
+      // stays on the site: same tab, relative path, so it also works on staging.
+      var own = url.match(/^https?:\/\/(?:www\.)?normalcomputing\.com(\/[^?#]*)?/i);
+      if (own) {
+        var path = own[1] || '/';
+        card.querySelectorAll('a').forEach(function (a) {
+          var href = a.getAttribute('href');
+          if (href && href !== '#' && href !== url && !/^\/blog\//.test(href)) return;
+          a.setAttribute('href', path);
+          a.removeAttribute('target');
+          a.removeAttribute('rel');
+        });
+        return;
+      }
+      if (!/^https?:\/\//i.test(url)) {
+        // No External Link: a link bound to that field opens the post instead.
+        var slug = (card.getAttribute('data-post') || '').trim();
+        if (!slug) return;
+        card.querySelectorAll('a').forEach(function (a) {
+          var href = a.getAttribute('href');
+          if (href && href !== '#') return;
+          a.setAttribute('href', '/blog/' + slug);
+          a.removeAttribute('target');
+        });
+        return;
+      }
+      card.querySelectorAll('a').forEach(function (a) {
+        a.setAttribute('href', url);
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener');
+      });
+    });
+  }
+
+  initExternalCards();
+  if (window.barba) barba.hooks.after(initExternalCards);
+})();
+
+
+/* =========================================================================
+   5. RINGS
+   Home and Research "silicon" visuals (.home-silicon-visual): the static
+   picture is rebuilt from its eight ring layers (the client's Figma SVG), so
+   each ring can move on its own. The inner rings follow the cursor more than
+   the outer ones, which gives the tunnel a depth; with no cursor, the rings
+   drift and breathe slowly. The Research version (.is-hero) is the picture
+   as drawn; the Home version is the same rings turned half a turn.
+   Phones (touch and small screen) get the slow drift only. Reduced motion
+   keeps the static picture. Runs on first load and after every Barba change.
+   ========================================================================= */
+
+(function () {
+  var CDN = 'https://cdn.prod.website-files.com/67ae4a75c083dc1cf3edce9c/';
+  // file, left, top, width, height (% of the visual), opacity: from the SVG
+  var LAYERS = [
+    ['6b22cf0b13a37c9f99db6748_silicon-ring-0.webp', 0, 0, 100, 100, 0.1],
+    ['6b22cf0b437ff2fa980246b0_silicon-ring-1.webp', 0, 7.582, 84.836, 84.836, 0.3],
+    ['6b22cf0b9f066317f08939b6_silicon-ring-2.webp', 0, 13.564, 72.873, 72.873, 0.5],
+    ['6b22cf0b9f066317f08939c9_silicon-ring-3.webp', 0, 20.135, 59.646, 59.73, 0.7],
+    ['6b22cf0b9b9d0aa589f49d53_silicon-ring-4.webp', 0, 25.611, 48.778, 48.779, 1],
+    ['6b22cf0b16d652e7901e68ba_silicon-ring-5.webp', 0.168, 31.255, 37.574, 37.49, 1],
+    ['6b22cf0b3e93fd165bf7f616_silicon-ring-6.webp', 0, 35.889, 28.222, 28.222, 1],
+    ['6b22cf0c3d175e83bf243f36_silicon-ring-7.webp', 0, 40.185, 19.629, 19.629, 1]
+  ];
+  var R = { items: [], tick: null };
+
+  if (!document.getElementById('rings-css')) {
+    var st = document.createElement('style');
+    st.id = 'rings-css';
+    st.textContent = '.rings{position:absolute;inset:0;pointer-events:none;opacity:0}.rings_layer{position:absolute;will-change:transform;transform-origin:0 50%}.rings_layer img{display:block;width:100%;height:100%}.rings.is-turned .rings_layer img{transform:rotate(180deg)}';
+    document.head.appendChild(st);
+  }
+
+  function destroyRings() {
+    if (R.tick) gsap.ticker.remove(R.tick);
+    R.items.splice(0).forEach(function (it) {
+      it.off.forEach(function (fn) { fn(); });
+      it.io && it.io.disconnect();
+      it.el.remove();
+      gsap.set(it.img, { clearProps: 'opacity' });
+    });
+    R.tick = null;
+  }
+
+  function isPhone() {
+    return window.matchMedia('(hover: none), (pointer: coarse)').matches &&
+      window.matchMedia('(max-width: 767px)').matches;
+  }
+
+  function initRings(scope) {
+    destroyRings();
+    if (window.Webflow && Webflow.env && Webflow.env('editor') !== undefined) return;
+    if (typeof gsap === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var phone = isPhone();
+
+    (scope || document).querySelectorAll('.home-silicon-visual').forEach(function (box) {
+      var img = box.querySelector('img');
+      if (!img) return;
+      var el = document.createElement('div');
+      el.className = 'rings' + (box.classList.contains('is-hero') ? '' : ' is-turned');
+      el.setAttribute('aria-hidden', 'true');
+      var layers = LAYERS.map(function (l) {
+        var d = document.createElement('div');
+        d.className = 'rings_layer';
+        d.style.cssText = 'left:' + l[1] + '%;top:' + l[2] + '%;width:' + l[3] + '%;height:' + l[4] + '%;opacity:' + l[5];
+        var i = document.createElement('img');
+        i.src = CDN + l[0];
+        i.alt = '';
+        i.decoding = 'async';
+        d.appendChild(i);
+        el.appendChild(d);
+        return d;
+      });
+      box.appendChild(el);
+
+      var it = { el: el, img: img, layers: layers, m: { x: 0, y: 0 }, c: { x: 0, y: 0 }, active: false, visible: false, off: [], io: null };
+      var sec = box.closest('section') || box;
+      if (!phone) {
+        var move = function (e) {
+          var r = box.getBoundingClientRect();
+          it.m.x = gsap.utils.clamp(-1, 1, (e.clientX - (r.left + r.width / 2)) / (r.width * 0.75));
+          it.m.y = gsap.utils.clamp(-1, 1, (e.clientY - (r.top + r.height / 2)) / (r.height * 0.75));
+          it.active = true;
+        };
+        var leave = function () { it.active = false; };
+        sec.addEventListener('pointermove', move);
+        sec.addEventListener('pointerleave', leave);
+        it.off.push(function () {
+          sec.removeEventListener('pointermove', move);
+          sec.removeEventListener('pointerleave', leave);
+        });
+      }
+      it.io = new IntersectionObserver(function (en) { it.visible = en[0].isIntersecting; });
+      it.io.observe(box);
+
+      // show the rings once every layer has loaded, then hide the static picture
+      Promise.all(layers.map(function (d) {
+        var i = d.firstChild;
+        return i.decode ? i.decode().catch(function () {}) : Promise.resolve();
+      })).then(function () {
+        if (!el.isConnected) return;
+        gsap.to(el, { opacity: 1, duration: 0.6, ease: 'power2.out' });
+        gsap.to(img, { opacity: 0, duration: 0.6, ease: 'power2.out' });
+      });
+      R.items.push(it);
+    });
+
+    if (!R.items.length) return;
+    R.tick = function (t) {
+      R.items.forEach(function (it) {
+        if (!it.visible) return;
+        var w = it.el.offsetWidth, h = it.el.offsetHeight;
+        var tx = it.active ? it.m.x : Math.sin(t * 0.35) * 0.4;
+        var ty = it.active ? it.m.y : Math.cos(t * 0.27) * 0.35;
+        it.c.x += (tx - it.c.x) * 0.06;
+        it.c.y += (ty - it.c.y) * 0.06;
+        it.layers.forEach(function (d, i) {
+          var depth = i / (it.layers.length - 1);           // 0 outer ring, 1 inner ring
+          // the rings sit on the left edge: they travel less to the left, so none pokes out of the outer ring
+          var x = it.c.x * (it.c.x < 0 ? 0.3 : 1) * w * (0.01 + 0.09 * depth);
+          var y = it.c.y * h * (0.015 + 0.13 * depth);
+          var s = 1 + 0.02 * Math.sin(t * 1.1 - i * 0.6);    // a slow wave travels down the rings
+          d.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + s.toFixed(4) + ')';
+        });
+      });
+    };
+    gsap.ticker.add(R.tick);
+  }
+
+  initRings(document);
+  if (window.barba) {
+    barba.hooks.beforeLeave(function () { destroyRings(); });
+    barba.hooks.after(function () { initRings(document); });
   }
 })();

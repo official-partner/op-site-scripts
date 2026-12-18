@@ -8,10 +8,11 @@
    3. HARDWARE   Hardware page: model chart, mobile chart scroll, #performance
    4. CARDS      Research and home blog cards: Read more follows the External Link
    5. RINGS      Home and Research silicon visuals: the eight rings follow the cursor
+   6. KELVIN     Home, Meet Normal Kelvin: the rack, server and card carousel
 
-   Libraries stay in the Webflow footer, before the loader. The MathJax
-   config also stays inline in Webflow, before the MathJax tag, so MathJax
-   always reads it before it starts.
+   Libraries stay in the Webflow footer, before the loader. MathJax is not
+   in the footer: renderMathJax (section 1) loads it only on a page whose
+   text holds TeX, with its config set here first.
 
    Section 1 stays at the top level on purpose: resetWebflow, scrollToId,
    allpages and renderMathJax are globals other code relies on.
@@ -867,12 +868,55 @@ function allpages() {
 }
 allpages();
 
-// The MathJax config object stays inline in Webflow, before the MathJax tag.
-function renderMathJax() {
-    if (window.MathJax && MathJax.typesetPromise) {
-        MathJax.typesetPromise().catch((err) => console.error('MathJax error:', err));
+/* MathJax, only where there is TeX. A page's text is read for \( \), \[ \],
+   $$ $$ or \begin{...}; MathJax loads the first time one is found, then
+   typesets that page. A single $ is not a delimiter, so a price ($50M) is
+   never read as math; inline math is written \( x \). Code, scripts and
+   form fields are not read. */
+var MATH_TEX = /\\\(|\\\[|\\begin\{|\$\$/,
+    MATH_SKIP = "script,style,pre,code,noscript,template,textarea,mjx-container",
+    mathLoading = null;
+
+function mathHasTex(root) {
+    let w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) {
+        if (n.parentElement && n.parentElement.closest(MATH_SKIP)) continue;
+        if (MATH_TEX.test(n.nodeValue)) return true;
     }
+    return false;
 }
+
+function mathLoad() {
+    if (mathLoading) return mathLoading;
+    window.MathJax = {
+        tex: {
+            inlineMath: [["\\(", "\\)"]],
+            displayMath: [["$$", "$$"], ["\\[", "\\]"]],
+            packages: ["base", "ams", "url"]
+        },
+        chtml: { scale: 1.5 },
+        startup: { typeset: false }
+    };
+    mathLoading = new Promise((resolve, reject) => {
+        let s = document.createElement("script");
+        s.id = "MathJax-script";
+        s.src = "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js";
+        s.async = true;
+        s.onload = () => Promise.resolve(window.MathJax.startup && window.MathJax.startup.promise).then(resolve, reject);
+        s.onerror = () => { s.remove(); mathLoading = null; reject(new Error("MathJax did not load")); };
+        document.head.appendChild(s);
+    });
+    return mathLoading;
+}
+
+function renderMathJax() {
+    let root = document.querySelector('[data-barba="container"]') || document.body;
+    if (!root || !mathHasTex(root)) return;
+    mathLoad().then(() => {
+        if (root.isConnected && window.MathJax && MathJax.typesetPromise) return MathJax.typesetPromise([root]);
+    }).catch(err => console.warn(err.message));
+}
+renderMathJax();
 
 
 /* =========================================================================
@@ -1433,5 +1477,117 @@ function renderMathJax() {
   if (window.barba) {
     barba.hooks.beforeLeave(function () { destroyRings(); });
     barba.hooks.after(function () { initRings(document); });
+  }
+})();
+
+
+/* =========================================================================
+   6. KELVIN
+   Home, Meet Normal Kelvin (.home-kelvin-visual): three products in the
+   order rack, server, card. The two arrows (data-kelvin="prev" / "next"),
+   the keyboard (Enter or Space on an arrow) and a swipe on the picture
+   change the product; the next one fades in while sliding a little from the
+   side it comes from. Every picture is cut to the same frame, so only
+   opacity and a small shift move. Reduced motion swaps without moving.
+   Runs on first load and after every Barba change.
+   ========================================================================= */
+
+(function () {
+  var K = { off: [] };
+
+  if (!document.getElementById('kelvin-css')) {
+    var st = document.createElement('style');
+    st.id = 'kelvin-css';
+    st.textContent = '@media (hover:hover) and (min-width:768px){.home-kelvin-arrow:hover{background-color:rgba(0,0,0,.05)}}.home-kelvin-arrow:focus{outline:none}.home-kelvin-arrow:focus-visible{outline:2px solid currentColor;outline-offset:2px}';
+    document.head.appendChild(st);
+  }
+
+  function destroyKelvin() {
+    K.off.splice(0).forEach(function (fn) { fn(); });
+  }
+
+  function initKelvin(scope) {
+    destroyKelvin();
+    if (window.Webflow && Webflow.env && Webflow.env('editor') !== undefined) return;
+    if (typeof gsap === 'undefined') return;
+    var box = (scope || document).querySelector('.home-kelvin-visual');
+    if (!box) return;
+    var slides = Array.prototype.slice.call(box.querySelectorAll('.home-kelvin-img'));
+    var section = box.closest('section') || document;
+    var arrows = section.querySelectorAll('[data-kelvin]');
+    if (slides.length < 2) return;
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var cur = 0;
+    var busy = false;
+
+    slides.forEach(function (s, i) {
+      gsap.set(s, { opacity: i === 0 ? 1 : 0, xPercent: 0, zIndex: i === 0 ? 1 : 0 });
+      s.setAttribute('aria-hidden', i === 0 ? 'false' : 'true');
+      if (i > 0) s.loading = 'eager';                       // ready before the first click
+    });
+
+    function go(dir) {
+      if (busy) return;
+      var next = (cur + dir + slides.length) % slides.length;
+      var a = slides[cur], b = slides[next];
+      cur = next;
+      a.setAttribute('aria-hidden', 'true');
+      b.setAttribute('aria-hidden', 'false');
+      if (still) {
+        gsap.set(a, { opacity: 0, zIndex: 0 });
+        gsap.set(b, { opacity: 1, zIndex: 1 });
+        return;
+      }
+      busy = true;
+      gsap.set(b, { zIndex: 2, xPercent: 4 * dir, opacity: 0 });
+      gsap.timeline({ onComplete: function () {
+        gsap.set(a, { zIndex: 0, xPercent: 0 });
+        gsap.set(b, { zIndex: 1 });
+        busy = false;
+      } })
+        .to(a, { opacity: 0, xPercent: -4 * dir, duration: 0.5, ease: 'power2.inOut' })
+        .to(b, { opacity: 1, xPercent: 0, duration: 0.7, ease: 'power3.out' }, 0.15);
+    }
+
+    arrows.forEach(function (el) {
+      var dir = el.getAttribute('data-kelvin') === 'prev' ? -1 : 1;
+      var click = function (e) { e.preventDefault(); go(dir); };
+      var key = function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(dir); }
+      };
+      el.addEventListener('click', click);
+      el.addEventListener('keydown', key);
+      K.off.push(function () {
+        el.removeEventListener('click', click);
+        el.removeEventListener('keydown', key);
+      });
+    });
+
+    // swipe on the picture (touch), only when the move is mostly sideways
+    var sx = null, sy = null;
+    var down = function (e) { if (e.pointerType !== 'mouse') { sx = e.clientX; sy = e.clientY; } };
+    var up = function (e) {
+      if (sx === null) return;
+      var dx = e.clientX - sx, dy = e.clientY - sy;
+      sx = sy = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+    };
+    var cancel = function () { sx = sy = null; };
+    box.style.touchAction = 'pan-y';                       // the page still scrolls up and down
+    box.addEventListener('pointerdown', down);
+    box.addEventListener('pointerup', up);
+    box.addEventListener('pointercancel', cancel);
+    K.off.push(function () {
+      box.removeEventListener('pointerdown', down);
+      box.removeEventListener('pointerup', up);
+      box.removeEventListener('pointercancel', cancel);
+      gsap.killTweensOf(slides);
+    });
+  }
+
+  initKelvin(document);
+  if (window.barba) {
+    barba.hooks.beforeLeave(function () { destroyKelvin(); });
+    barba.hooks.after(function () { initKelvin(document); });
   }
 })();

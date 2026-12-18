@@ -10,9 +10,9 @@
    5. RINGS      Home and Research silicon visuals: the eight rings follow the cursor
    6. KELVIN     Home, Meet Normal Kelvin: the rack, server and card carousel
 
-   Libraries stay in the Webflow footer, before the loader. The MathJax
-   config also stays inline in Webflow, before the MathJax tag, so MathJax
-   always reads it before it starts.
+   Libraries stay in the Webflow footer, before the loader. MathJax is not
+   in the footer: renderMathJax (section 1) loads it only on a page whose
+   text holds TeX, with its config set here first.
 
    Section 1 stays at the top level on purpose: resetWebflow, scrollToId,
    allpages and renderMathJax are globals other code relies on.
@@ -868,12 +868,55 @@ function allpages() {
 }
 allpages();
 
-// The MathJax config object stays inline in Webflow, before the MathJax tag.
-function renderMathJax() {
-    if (window.MathJax && MathJax.typesetPromise) {
-        MathJax.typesetPromise().catch((err) => console.error('MathJax error:', err));
+/* MathJax, only where there is TeX. A page's text is read for \( \), \[ \],
+   $$ $$ or \begin{...}; MathJax loads the first time one is found, then
+   typesets that page. A single $ is not a delimiter, so a price ($50M) is
+   never read as math; inline math is written \( x \). Code, scripts and
+   form fields are not read. */
+var MATH_TEX = /\\\(|\\\[|\\begin\{|\$\$/,
+    MATH_SKIP = "script,style,pre,code,noscript,template,textarea,mjx-container",
+    mathLoading = null;
+
+function mathHasTex(root) {
+    let w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) {
+        if (n.parentElement && n.parentElement.closest(MATH_SKIP)) continue;
+        if (MATH_TEX.test(n.nodeValue)) return true;
     }
+    return false;
 }
+
+function mathLoad() {
+    if (mathLoading) return mathLoading;
+    window.MathJax = {
+        tex: {
+            inlineMath: [["\\(", "\\)"]],
+            displayMath: [["$$", "$$"], ["\\[", "\\]"]],
+            packages: ["base", "ams", "url"]
+        },
+        chtml: { scale: 1.5 },
+        startup: { typeset: false }
+    };
+    mathLoading = new Promise((resolve, reject) => {
+        let s = document.createElement("script");
+        s.id = "MathJax-script";
+        s.src = "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js";
+        s.async = true;
+        s.onload = () => Promise.resolve(window.MathJax.startup && window.MathJax.startup.promise).then(resolve, reject);
+        s.onerror = () => { s.remove(); mathLoading = null; reject(new Error("MathJax did not load")); };
+        document.head.appendChild(s);
+    });
+    return mathLoading;
+}
+
+function renderMathJax() {
+    let root = document.querySelector('[data-barba="container"]') || document.body;
+    if (!root || !mathHasTex(root)) return;
+    mathLoad().then(() => {
+        if (root.isConnected && window.MathJax && MathJax.typesetPromise) return MathJax.typesetPromise([root]);
+    }).catch(err => console.warn(err.message));
+}
+renderMathJax();
 
 
 /* =========================================================================

@@ -36,7 +36,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "moja 2026-12-17d";
+  var BUILD = "moja 2026-12-18a";
   var cleanups = [];
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -170,7 +170,7 @@
     "@keyframes moja-marquee{from{transform:translate3d(var(--mq-from,0px),0,0)}to{transform:translate3d(var(--mq-to,0px),0,0)}}",
     "@keyframes moja-rock{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}",
     "@media (prefers-reduced-motion: reduce){",
-    ".marquee_wrap.is-css .marquee_track,.marquee_wrap.is-css .marquee_icon{animation:none;}",
+    ".marquee_wrap.is-css .marquee_icon{animation:none;}",
     ".button_fill,.is-hover-ready,.signup_submit .signup_arrow,.topbar_menu,.topbar_menu-link,.topbar_chevron{transition-duration:0s!important;transition-delay:0s!important;}",
     ".topbar_menu-link{transform:none;}",
     ".is-hover-ready.is-filling,.is-hover-ready.is-pressed{transform:none;}",
@@ -228,7 +228,11 @@
     var visible = true;
     // Touch screens (phones, iPad) and phone widths: a steady band, nothing
     // to drag, no reaction to the scroll.
-    var simple = isPhone();
+    // Reduced motion (Windows' or Android's "animation effects" off): the
+    // same steady band, at half speed, without the elephants rocking. The
+    // band is the brand's line, so it never stands still (Dec 18).
+    var simple = isPhone() || reduceMotion.matches;
+    var startTimer = 0;
     var textSize = 0;
     // The band waits at its first word ("Milkshakes") until it is fully in
     // view, so the sentence can be read from its start (Sam, Dec 16).
@@ -252,7 +256,7 @@
         // One CSS loop: from "Milkshakes" a third of the way in, one group
         // to the left, at a steady speed in text heights per second.
         var from = Math.min(wrap.clientWidth * M.marqueeStartAt, distance) - distance;
-        var speed = (textSize || 40) * M.marqueeTouchEm;
+        var speed = (textSize || 40) * M.marqueeTouchEm * (reduceMotion.matches ? 0.5 : 1);
         track.style.setProperty("--mq-from", from.toFixed(1) + "px");
         track.style.setProperty("--mq-to", (from - distance).toFixed(1) + "px");
         track.style.setProperty("--mq-dur", (distance / speed).toFixed(2) + "s");
@@ -336,7 +340,7 @@
 
     function sync() {
       if (simple) {
-        wrap.classList.toggle("is-running", started && visible && !reduceMotion.matches);
+        wrap.classList.toggle("is-running", started && visible);
         return;
       }
       if (still()) {
@@ -355,6 +359,19 @@
 
     var io = new IntersectionObserver(function (entries) {
       visible = entries[0].isIntersecting;
+      // Never stuck waiting: once any of the band has been in view for a
+      // moment, it starts even if its whole line never fits the screen
+      // (a short landscape phone, a zoomed page).
+      clearTimeout(startTimer);
+      if (visible && !started) {
+        startTimer = setTimeout(function () {
+          if (started || !visible) return;
+          started = true;
+          rate = 0;
+          sync();
+        }, 1200);
+      }
+      if (simple) checkStart();
       sync();
     });
     io.observe(track);
@@ -449,6 +466,7 @@
       clearTimeout(timer);
       if (raf) cancelAnimationFrame(raf);
       io.disconnect();
+      clearTimeout(startTimer);
       window.removeEventListener("scroll", checkStart);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", sync);
